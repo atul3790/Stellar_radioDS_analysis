@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.DS_Store
+# outputs live in each basedir, never in the repository
+*.png
+*.csv
+*.json
+*.npz
+*.mp4
+# local only: original and superseded scripts
+legacy/
+old/

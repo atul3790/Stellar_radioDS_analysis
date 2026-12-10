@@ -1,0 +1,200 @@
+# Stellar_radioDS_analysis
+
+**A living modelling project.** The code changes as the models grow; changes are listed in [CHANGELOG.md](CHANGELOG.md), and the current status and open items are at the end of this file.
+
+Forward models and parameter searches for drifting coherent radio bursts on stars. A progenitor (MHD disturbance or constant-speed driver) moves along a coronal magnetic strand. The emitted frequency, harmonic × (ν_p | ν_B | ν_UH), changes with the local plasma along the way and traces a track in the dynamic spectrum. The searches fit that track to an observed ridge t = C + A (ν/ν_ref)^β.
+
+The main products of every model and of the best models of every search:
+
+- **`_key.png`**, along the progenitor path, with the path coordinate s on the bottom axis and the radial height h on the top axis:
+  - (a) the characteristic frequencies ν_p, ν_B and ν_UH, with the observed band and the emitting segment;
+  - (b) n_e (left axis) and |B| (right axis);
+  - (c) the progenitor speed with V_a, V_fast = √(V_a² + C_s²) and C_s;
+  - (d) the drift track over the observed ridge.
+- **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum.
+- **`_loop3D.png`** (3D only): the loop in 3D and on the observer's sky plane.
+
+There are two geometries:
+
+- **3D loop**: a loop on the stellar sphere (Heliographic Stonyhurst axes) at an active region given by lat, lon, tilt, footpoint separation and aspect. The field model is one of:
+  - **`dipole`**: a buried point dipole, B = k/r³ (2 cos θ r̂ + sin θ θ̂). The moment m lies along the footpoint baseline, so the tilt orients m. The depth is solved so that the dipole field line through both footpoints has the requested aspect. The loop *is* that field line, with zero misalignment. B0 = |B| at the footpoints.
+  - **`VCA3`**: two buried VCA3-NLFFF sources (Aschwanden 2019) of opposite sign under the footpoints, filling a prescribed semi-elliptical strand. The strand-to-field misalignment is reported. B0 = source strength.
+- **1D radial**: radial profiles n_e(h) and |B|(h), with B either a buried dipole B0 q⁻³ or a multipole Σ c_l q^-(l+2), q = 1 + h/L_B. The strand is tilted by θ from the radial direction: a step ds along it climbs dh = ds cos θ, so t = ∫ R★|dh| / (cos θ · v).
+
+Both geometries use the same corona: a two-component hydrostatic model with total base density n0 and plane-parallel (AR) fraction ppf. The temperature is set by `T_profile`:
+
+- **`'isothermal'`**: one T (`T_MK`, or each value of `T_grid` in a search):
+  n_e = ppf·n0·exp[−A(r−1)] + (1−ppf)·n0·exp[−A(1−1/r)], with A = μ m_p G M★ / (k_B T R★).
+- **`'user'`**: T(h) from a function you write in the parameter file:
+
+  ```python
+  T_profile='user'
+  import numpy as np
+  def T_user(h):              # h: radial height [R*] (array) -> T [MK]
+  	return 2.0+4.0*np.tanh(h/0.4)
+  ```
+
+  n_e(h) then follows hydrostatic equilibrium, d ln(n T)/dh = −A(T(h)) g(h)/g(0):
+  n_e = n0·T(0)/T(h)·{ppf·exp[−∫A dh] + (1−ppf)·exp[−∫A/(1+h)² dh]}.
+  The sound speed in the MHD speeds uses the local T(h). In the searches the one profile replaces `T_grid`, and `plot_T_extra` is ignored.
+
+## Installation
+
+```bash
+git clone https://github.com/atul3790/Stellar_radioDS_analysis.git
+python -m pip install -r Stellar_radioDS_analysis/requirements.txt     # numpy scipy pandas matplotlib
+```
+
+The scripts are not an installed package. Keep the folder together, because each launcher adds `core/` to the import path itself. Tested with Python 3.10.
+
+## Layout
+
+```
+loop3D_DS_model.py      (1) 3D loop + progenitor -> track, synthetic dynamic spectrum, loop views
+loop3D_DS_search.py     (2) 3D search: geometry x corona x B0 (x lat/lon/tilt) for the best match
+radial1D_DS_model.py    (3a) 1D radial profiles + strand tilt -> tracks
+radial1D_DS_search.py   (3b) 1D search: B model, L_B, corona, cos(theta), B0
+stellar_nuB_nup_nuUH_driftrate.py   radial n_e, B, nu_p, nu_B, nu_UH and gradient diagnostics (unchanged, own INPUT block)
+inputs/<script>_inputs.py           every setting of each launcher, with its parameter guide
+core/                               worker modules
+```
+
+## Settings: parameter files
+
+Each launcher's INPUT block has one setting, `param_file`. By default it points at the launcher's file in `inputs/`, which holds every setting with its guide. You can:
+
+- copy that file (for example one per star or event, kept with the event) and give the copy on the command line, or
+- edit the file in `inputs/` directly.
+
+A copy only needs the settings it changes. Any setting it leaves out keeps the value in `inputs/`, and an unknown name stops the run. Besides `name=value` lines, a parameter file may define the function `T_user(h)`.
+
+```bash
+python loop3D_DS_search.py /data/ABDor/3D_analysis/pipeline_params/ABDor_loop3D_search_run2.py
+```
+
+Each launcher changes into `basedir`, writes to `basedir/outdir`, and restores the working folder at the end.
+
+The observed ridge is given by:
+
+- start and end frequency and time: `obs_nu_start`, `obs_nu_end`, `obs_t_start`, `obs_t_end`;
+- the power law: `beta_obs` ± `beta_err` at reference frequency `nu_ref`.
+
+The timing uncertainty σ(ν) is the half-width of the β ± error band, with a floor of `sigma_floor_s`.
+
+Grid settings in the searches can be written three ways:
+
+- a scalar gives one value;
+- a list gives those values;
+- a tuple `(lo, hi, n)` gives n values, log-spaced for `n0_grid` and `B0_grid`.
+
+## The four codes
+
+**(1) `loop3D_DS_model.py`**
+
+- Builds the loop for the chosen field model and fills it with n_e(h(s)).
+- Runs a progenitor down (apex → footpoint, positive drift) or up. The progenitor is `constant` or one of `alfven`, `fast`, `tube`, `kink`, `sausage`.
+- Integrates t = ∫ ds/v from `nu_start` to `nu_end`.
+- Outputs:
+  - `_DS.png`: track over the observed β band, plus a synthetic dynamic spectrum that contains only the parts of the track the observer receives;
+  - `_loop3D.png`:
+    - left, a 3D view from a camera between the observer and the AR (`cam_view` to override): the loop coloured by |B|, parts behind the star faint and dashed, the emitting segment in red, the direction of motion, the observer's limb and the direction to the observer;
+    - right, the observer's sky plane (+longitude right, north up): emitting parts visible (red) or behind the star (dashed), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (red) or misses (grey);
+  - `_key.png` (see the top of this file);
+  - with `extra_plots=True` also `_profiles.png` (h, n_e, |B|, T, speeds and frequencies vs s) and `_radial(_UH).png` (vs h);
+  - `_track.csv`;
+  - `_summary.json`: duration, drift, β, heights, B range, and for the emitting segment the visible fraction, the fractions reached by a parallel and a perpendicular beam (with `beam_deg`), the line-of-sight angle and the beam angle.
+- Beaming is a diagnostic only (`beam_deg`, default None). It changes neither the fit nor the synthetic spectrum, which leaves out only the parts behind the star. With a half-width `beam_deg`, the plots and outputs show where a beam along the motion (angle to the line of sight ≤ `beam_deg`) or perpendicular to it (|angle − 90°| ≤ `beam_deg`) would reach the observer, to judge which plasma mode or polarisation could be seen.
+
+**(2) `loop3D_DS_search.py`**
+
+- For every geometry (footpoint separation, aspect, plus VCA3 depth and twist) and corona (T, n0, ppf, harmonic), it fits the emitting path to the observed ridge.
+- B0 is scanned for every mode. For `constant`, it fits the best speed analytically.
+- Score: `chi2` = mean((t_model − t_obs)/σ)² over the band, or `drift_beta` (below). A score ≤ 1 is acceptable.
+- For `nup` it also reports:
+  - the speed the observed ridge needs, v_req(ν);
+  - the fast-mode shock limit B0_crit (M_f > 1 over the band needs B0 < B0_crit).
+- Filters:
+  - VCA3 loops: rejected if misaligned by more than `max_misalign`;
+  - all placements: rejected if less than `min_visible_frac` of the emitting segment is visible (not behind the star). `all_fits.csv` also lists `beam_par_frac` and `beam_perp_frac` (diagnostic, with `beam_deg`), `los_med_deg` and `beam_angle_med_deg`.
+- lat, lon and tilt do not change the track (the corona is spherically symmetric). They decide only what the observer receives: occultation, and the beaming diagnostic.
+- **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
+- Outputs:
+  - `all_fits.csv`, `best_per_mode.csv`, `shock_check.csv`;
+  - `_DS`, `_key`, `_loop3D` and `_speeds_mach` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
+
+**(3a) `radial1D_DS_model.py`**
+
+- One track per (B model, B0) for one corona, cos θ and mode.
+- Outputs: `_DS.png`, `_key_*.png` (one per B model and B0), `_tracks.csv`, `_summary.json`; `_profiles_*.png` with `extra_plots=True`.
+
+**(3b) `radial1D_DS_search.py`**
+
+- Scans B model × L_B × T × n0 × ppf × harmonic × cos θ, fitting B0 for each mode.
+- Default score: `drift_beta` = √(((drift − drift_obs)/drift_tol)² + ((β − β_obs)/β_err)²), as in `stellar_MHD_par_search.py`. `chi2` is also available.
+- Outputs:
+  - `all_fits.csv`, `best_per_mode.csv`, `best_per_cos_theta.csv`;
+  - `best_score_vs_cos_theta.png`;
+  - `_DS`, `_key` and `_speeds_mach` figures and JSON for the top `n_best_plots` models and the best model at each cos θ.
+
+## Modules (`core/`)
+
+| Module | Functions |
+|---|---|
+| `stellar_atmos.py` | `T_setup`, `T_label`, `temperature`, `hydrostatic_A`, `ne_profile` (isothermal or T(h)), `nu_p`, `nu_B`, `emitted_frequency`, `mode_speed`, `B_radial_1D` |
+| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `near_leg_tilt`, `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `plot_loop3d` |
+| `drift_track.py` | `grid`, `obs_from_settings`, `observed_t`, `observed_sigma`, `fit_powerlaw`, `path_track` (full-resolution track along any path), `fit_path_grid` (vectorised B0 fit of one path for all modes) |
+| `ds_plots.py` | `plot_track_DS`, `plot_key`, `plot_path_profiles`, `plot_speeds_mach`, `plot_radial_diagnostics` |
+| `load_params.py` | `load_params` (as in Dynamic_structure_tracking, but it also keeps functions defined in the parameter file, such as `T_user`) |
+
+## Example
+
+```python
+import sys; sys.path.insert(0,'Stellar_radioDS_analysis/core')
+from loop3d import build_loop, loop_path
+from stellar_atmos import ne_profile, emitted_frequency, mode_speed
+from drift_track import path_track
+L = build_loop('dipole', lat_deg=30, lon_deg=90, tilt_deg=10, diam=0.5, aspect=3, B0=300)
+p = loop_path(L, 'down', Rstar_Mm=0.96*695.7)
+ne = ne_profile(p['h'], T_MK=5, n0=2e10, ppf=1)
+tr = path_track(p['s'], emitted_frequency(ne, p['Bmag']), mode_speed('fast', p['Bmag'], ne, 5), 550, 1000)
+print(tr['duration'], tr['mean_drift'], tr['beta'])
+```
+
+## Validation against the original scripts (2026-12-04, AB Dor A settings)
+
+The pipeline was built from earlier, unreleased scripts (October–November 2026) and checked against them:
+
+- **3D search vs `ABDor_3D_loop_drift_fit.py` (run 2 grid, 66,000 combinations, 9 s).**
+  - Same best fast-mode model: VCA3, separation 0.5 R★, aspect 3, depth 0.25, potential, 5 MK, n0 = 1.995e10, AR fraction 1.
+  - Same B0 = 1060.9 G; χ² 0.097 (original 0.099).
+  - Same 10 MK pick: aspect 6, B0 ≈ 3.86 kG, misalignment 67°.
+- **3D model at that best fit.** Misalignment 28.28° (identical), |B| on the emitting path 27.5–221 G, duration 225 s, drift 2.00 MHz/s, β = −2.55.
+- **1D model vs `stellar_modDS_with_obs.py` (Nov 8 settings).** Identical: duration 224.248 s, drift 2.00671 MHz/s, β = −2.47544, h from 0.5026 to 0.1222 R★.
+- **T(h) checks (2026-12-06).**
+  - A constant `T_user` reproduces the isothermal results to ~1e-8, in both 1D and 3D.
+  - The T(h) density integral agrees with an independent ODE solve (scipy `solve_ivp`) to 3e-8, for both components.
+- **1D search vs `stellar_MHD_par_search.py` (at 3 MK).** Same best B0 at every cos θ; scores within 1.5%. The search compares tracks on an `n_nu` frequency grid; the original used the full height grid.
+
+## Notes and limitations
+
+- **lat, lon and tilt do not change the drift.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
+- **Temperature.** With `T_profile='user'`, the searches run the single T(h) you supply. To scan temperatures, either run several parameter files or use `'isothermal'` with `T_grid`.
+- **What B0 means depends on the model.**
+  - 3D `dipole`: |B| at the footpoints.
+  - 3D `VCA3`: the source strength.
+  - 1D: |B| at h = 0.
+- **Density convention.** n0 is the TOTAL base density. The original 1D model used n0_pp = n0_ss = 1e10, which equals n0 = 2e10 with ppf = 0.5.
+- **What the searches check.** With `nuB`/`nuUH`, the band must be crossed monotonically for every scanned B0. The best model is always recomputed and plotted on the full-resolution path.
+
+## Status and open items
+
+Current state (2026-12-11):
+
+- 3D loops (dipole, VCA3) and 1D radial strands, isothermal or user T(h) corona, six progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
+- Occultation by the star is applied; beaming (along or perpendicular to the motion) is a diagnostic only.
+
+Open items, not yet in the model:
+
+- refraction and the escape of emission through denser plasma (e.g. occultation by the critical layer), and free-free absorption;
+- direction-dependent emission patterns tied to the emission process (e.g. a hollow cone about B);
+- non-spherical coronae (the drift does not depend on the AR placement for now).

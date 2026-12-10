@@ -1,0 +1,5 @@
+# Stellar_radioDS_analysis dependencies (names, not a version lock)
+numpy
+scipy
+pandas
+matplotlib

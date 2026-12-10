@@ -1,0 +1,167 @@
+"""Figures shared by the 1D and 3D dynamic-spectrum models.
+
+Importable:
+	plot_track_DS(tracks,obs,savepath,title,...)      : t-nu tracks over the observed ridge + synthetic dynamic spectrum
+	plot_key(path,tr,obs,savepath,title,...)          : KEY FIGURE: nu_p, nu_B, nu_UH; |B|, n_e; progenitor vs V_a, V_fast, C_s
+	                                                    (all vs s, with h on the top axis) and the t-nu track
+	plot_path_profiles(tr,T_MK,savepath,title,...)    : h, n_e, |B|, T, speeds and frequencies along the progenitor path
+	plot_speeds_mach(fit,mode,T_MK,savepath,...)      : speed the observed ridge needs vs MHD speeds, fast Mach number
+	plot_radial_diagnostics(h,ne,B1,B0lo,B0hi,h_band,obs,savepath,savepath_UH,title,field_label,Rstar_Mm,harmonic)
+	                                                  : n_e, |B|, nu_p, nu_B, nu_UH, ratios and gradients vs radial height
+"""
+import numpy as np
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib import ticker as mticker
+from stellar_atmos import mode_speed,nu_p,gyro_MHz_G
+from drift_track import observed_t,observed_sigma
+
+def plot_track_DS(tracks,obs,savepath,title='',ridge_fwhm_s=6.0,show_fit=True):
+	"""tracks: list of (label, track dict from path_track; optional bool array seen = points the observer receives,
+	unseen parts drawn faint and left out of the synthetic spectrum). obs: observed-ridge dict or None.
+	Left: t-nu tracks with their power-law fits and the observed beta band. Right: synthetic dynamic spectrum
+	(Gaussian ridges of FWHM ridge_fwhm_s), observed ridge in grey if obs."""
+	fig,ax=plt.subplots(1,2,figsize=(14,5.6));a,b=ax
+	ends=[f(t['nu']) for _,t in tracks for f in (np.min,np.max)]+([obs['nu_start'],obs['nu_end']] if obs else []);lo,hi=min(ends),max(ends)
+	nu=np.linspace(lo,hi,300);tmax=max(t['t'][-1] for _,t in tracks);tmin=min(t['t'][0] for _,t in tracks)
+	if obs:
+		no=np.linspace(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),300)
+		tl,th=observed_t(no,obs,obs['beta']-obs['beta_err']),observed_t(no,obs,obs['beta']+obs['beta_err'])
+		a.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85',label=r'Observed $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']))
+		a.plot(observed_t(no,obs),no,'k--',lw=2,label='Observed power law');sg=observed_sigma(no,obs)
+		ends=np.r_[tl,th,observed_t(no,obs)-sg,observed_t(no,obs)+sg];tmax=max(tmax,ends.max());tmin=min(tmin,ends.min())  # both panels span the whole observed band
+	for i,(lab,t) in enumerate(tracks):
+		sn=np.asarray(t.get('seen',np.ones(len(t['t']),bool)),bool)  # 'seen': track points the observer receives (3D: occultation + beaming)
+		if not sn.all():a.plot(t['t'],t['nu'],color='C%d'%i,lw=1,alpha=0.35,label=lab+': not seen (occulted or beamed away)')
+		a.plot(t['t'],np.where(sn,t['nu'],np.nan),lw=2.2,color='C%d'%i,label=lab+r': $\beta$=%.2f, $\langle\dot\nu\rangle$=%.2f MHz/s'%(t['beta'],t['mean_drift']))
+		if show_fit and np.isfinite(t['beta']):
+			z=(t['t']-t['beta_C'])/t['beta_A'];g=z>0
+			a.plot(t['t'][g],t['nu_ref']*z[g]**(1/t['beta']),':',color='C%d'%i,lw=1.3)
+	a.scatter([tracks[0][1]['t'][0]],[tracks[0][1]['nu'][0]],zorder=5,c='k',s=20)
+	a.set_xlabel('Time, $t$ (s)',fontsize=13);a.set_ylabel(r'$\nu_{\rm obs}$ (MHz)',fontsize=13);a.set_ylim(lo,hi);a.grid(alpha=0.3)
+	a.legend(fontsize=8,loc='best');a.set_title('Tracks (dotted: power-law fits)')
+	pad=0.08*(tmax-tmin);tt=np.linspace(tmin-pad,tmax+pad,600);TT,NN=np.meshgrid(tt,nu)
+	img=np.zeros_like(TT)
+	for _,t in tracks:
+		o=np.argsort(t['nu']);tc=np.interp(nu,t['nu'][o],t['t'][o],left=np.nan,right=np.nan)
+		if 'seen' in t:tc[np.interp(nu,t['nu'][o],np.asarray(t['seen'],float)[o])<0.5]=np.nan
+		img=np.fmax(img,np.nan_to_num(np.exp(-4*np.log(2)*((TT-tc[:,None])/ridge_fwhm_s)**2)))
+	b.pcolormesh(tt,nu,img,cmap='inferno',shading='auto')
+	if not img.any():b.text(0.5,0.5,'no emission reaches the observer\n(occulted or beamed away)',color='w',ha='center',va='center',transform=b.transAxes,fontsize=12)
+	a.set_xlim(tt[0],tt[-1]);b.set_xlim(tt[0],tt[-1])
+	if obs:
+		b.plot(observed_t(no,obs),no,'w--',lw=1.5,label='observed ridge')
+		b.plot(observed_t(no,obs)-sg,no,'w:',lw=0.8,label=r'observed $\pm\sigma_t$');b.plot(observed_t(no,obs)+sg,no,'w:',lw=0.8)
+		b.legend(fontsize=9,loc='upper left',facecolor='0.2',edgecolor='0.6',labelcolor='w')
+	b.set_xlabel('Time, $t$ (s)',fontsize=13);b.set_ylabel('Frequency (MHz)',fontsize=13);b.set_title('Synthetic dynamic spectrum (ridge FWHM %g s)'%ridge_fwhm_s)
+	fig.suptitle(title,fontsize=11);fig.tight_layout();fig.savefig(savepath,dpi=140);plt.close(fig)
+
+def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=None,prog_label='progenitor'):
+	"""Key figure along the whole progenitor path, x = path coordinate s [Mm] (bottom) and radial height h [R*] (top);
+	h(s) must be monotonic (true for both 3D loop legs and the 1D strand). The emitting part (the track) is shaded.
+	(a) nu_p, nu_B, nu_UH and the emitted frequency harmonic x relation, with the observed band;
+	(b) n_e (left axis) and |B| (right axis); (c) progenitor speed with V_a, V_fast = sqrt(V_a^2+C_s^2) and C_s; (d) t-nu track over the observed ridge.
+	path: dict h [R*], s [Mm], ne [cm^-3], B [G], T [MK] (array or scalar), v [Mm/s] in the order of motion.
+	tr: track dict from path_track (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath."""
+	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
+	h,s,ne,B=(np.asarray(path[k],float) for k in ('h','s','ne','B'));T=np.broadcast_to(np.asarray(path['T'],float),h.shape)
+	fp,fB=nu_p(ne),gyro_MHz_G*np.abs(B);fU=np.sqrt(fp**2+fB**2);fe=harmonic*{'nup':fp,'nuB':fB,'nuUH':fU}[relation]
+	va=mode_speed('alfven',B,ne,T,**kw);cs=mode_speed('fast',0*B,ne,T,**kw);oh,os_=np.argsort(h),np.argsort(s)
+	h2s=lambda x:np.interp(x,h[oh],s[oh]);s2h=lambda x:np.interp(x,s[os_],h[os_]);sb=(tr['s'][0],tr['s'][-1])
+	fig,ax=plt.subplots(2,2,figsize=(13,9));a,b,c,d=ax.ravel()
+	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');a.plot(s,fB,'b',lw=2,label=r'$\nu_B$');a.plot(s,fU,'m--',lw=1.6,label=r'$\nu_{\rm UH}=\sqrt{\nu_p^2+\nu_B^2}$')
+	if harmonic!=1 or relation!='nup':a.plot(s,fe,'r',lw=1.2,label=r'emitted: %g$\times\nu_{%s}$'%(harmonic,relation[2:]))
+	if obs:a.axhspan(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),color='r',alpha=0.12,label=r'observed band $\nu_{\rm obs}$')
+	a.set_yscale('log');a.set_ylabel('Frequency (MHz)');a.set_title('(a) Characteristic frequencies')
+	b.semilogy(s,ne,'k',lw=2,label='$n_e$');b.set_ylabel('$n_e$ (cm$^{-3}$)');bt=b.twinx();bt.semilogy(s,np.abs(B),'b',lw=2,label='|B|');bt.set_ylabel('|B| (G)',color='b');bt.tick_params(axis='y',colors='b')
+	b.legend(handles=b.lines+bt.lines,fontsize=9,loc='upper center');b.set_title('(b) Field and density')
+	c.semilogy(s,path['v'],'k',lw=3,label=prog_label);c.semilogy(s,va,'C1-.',lw=1.5,label='$V_a$');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
+	c.semilogy(s,np.sqrt(va**2+cs**2),'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$');c.set_ylabel('Speed along strand (Mm/s)');c.set_title('(c) Progenitor and MHD speeds')
+	for p in (a,b,c):
+		p.axvspan(*sb,color='0.85',zorder=0,label='emitting segment' if p is a else None);p.set_xlabel('Path coordinate s (Mm)');p.grid(alpha=0.25)
+		p.set_xlim(s.min(),s.max());p.secondary_xaxis('top',functions=(s2h,h2s)).set_xlabel('Radial height h (R$_\\star$)')
+	a.legend(fontsize=9,loc='best');c.legend(fontsize=9,loc='best')
+	if obs:
+		no=np.linspace(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),300);tl,th=observed_t(no,obs,obs['beta']-obs['beta_err']),observed_t(no,obs,obs['beta']+obs['beta_err'])
+		d.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85',label=r'observed $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']));d.plot(observed_t(no,obs),no,'k--',lw=2,label='observed power law')
+	sn=np.asarray(tr.get('seen',np.ones(len(tr['t']),bool)),bool)
+	if not sn.all():d.plot(tr['t'],tr['nu'],color='C0',lw=1,alpha=0.35,label='behind the star')
+	d.plot(tr['t'],np.where(sn,tr['nu'],np.nan),'C0',lw=2.5,label=prog_label+r': $\beta$=%.2f, $\langle\dot\nu\rangle$=%.2f MHz/s'%(tr['beta'],tr['mean_drift']))
+	d.set_xlabel('Time t (s)');d.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');d.grid(alpha=0.25);d.legend(fontsize=9);d.set_title('(d) Drift track')
+	fig.suptitle(title,fontsize=10);fig.tight_layout();fig.savefig(savepath,dpi=130);plt.close(fig)
+
+def plot_path_profiles(tr,T_MK,savepath,title='',speed_kw=None,Rstar_Mm=0.96*695.7):
+	"""Profiles along the progenitor path of a track (needs extra arrays h, ne, B; uses tr['T'] if present, else T_MK)."""
+	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
+	s=tr['s'];T=tr['T'] if 'T' in tr else np.full(len(s),float(T_MK));fig,ax=plt.subplots(2,2,figsize=(12,8));a,b,c,d=ax.ravel()
+	a.plot(s,tr['h'],'k');a.set_ylabel('h (R$_\\star$)');a.set_title('(a) Radial height along the path');at=a.twinx();at.plot(s,tr['t'],'C3');at.set_ylabel('t (s)',color='C3')
+	b.semilogy(s,tr['ne'],'k',label='$n_e$ (cm$^{-3}$)');b.semilogy(s,tr['B'],'b',label='|B| (G)');b.semilogy(s,T,'C3',label='T (MK)');b.legend();b.set_title('(b) Density, field and temperature')
+	va=mode_speed('alfven',tr['B'],tr['ne'],T,**kw);cs=mode_speed('fast',0*tr['B'],tr['ne'],T,**kw)
+	c.semilogy(s,tr['v'],'k',lw=3,label='progenitor');c.semilogy(s,va,'C1-.',lw=1.5,label='$V_a$');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
+	c.semilogy(s,np.sqrt(va**2+cs**2),'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$')  # dashed on top: visible even when the progenitor is the fast mode
+	c.set_ylabel('Speed along strand (Mm/s)');c.legend(fontsize=9);c.set_title('(c) Speeds')
+	d.plot(s,nu_p(tr['ne']),'k',label=r'$\nu_p$');d.plot(s,gyro_MHz_G*tr['B'],'b',label=r'$\nu_B$');d.plot(s,tr['nu'],'r',lw=2,label=r'$\nu_{\rm obs}$')
+	d.set_yscale('log');d.set_ylabel('MHz');d.legend(fontsize=9);d.set_title('(d) Frequencies')
+	for p in (a,b,c,d):p.set_xlabel('Path coordinate s (Mm)');p.grid(alpha=0.25)
+	fig.suptitle(title,fontsize=10);fig.tight_layout();fig.savefig(savepath,dpi=130);plt.close(fig)
+
+def plot_speeds_mach(fit,mode,T_MK,savepath,speed_kw=None):
+	"""Speed the observed ridge needs along the strand vs MHD speeds at the best B0, and the fast Mach number
+	at the best B0 and at B0_crit. fit: fit_path_grid output with v_req (relation 'nup')."""
+	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
+	nu,ne,B1=fit['nu'],fit['ne'],fit['B1'];B0=fit[mode]['B0'];B=B0*B1;T_MK=fit.get('T',T_MK)
+	vf=mode_speed('fast',B,ne,T_MK,**kw);va=mode_speed('alfven',B,ne,T_MK,**kw);cs=mode_speed('fast',0*B,ne,T_MK,**kw)
+	fig,ax=plt.subplots(1,2,figsize=(13,4.8));a,b=ax
+	a.plot(nu,fit['v_req'],'k',lw=2.2,label='required by observed ridge');a.plot(nu,vf,'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$');a.plot(nu,va,'C1-.',lw=1.5,label='$V_a$')
+	a.plot(nu,cs,'C2:',lw=1.5,label='$C_s$ (T=%s MK)'%('%g'%np.min(T_MK) if np.ptp(T_MK)==0 else '%.3g-%.3g'%(np.min(T_MK),np.max(T_MK))))
+	if 'constant' in fit:a.axhline(fit['constant']['v_med'],color='C3',ls='-.',label='best constant driver')
+	a.set_yscale('log');a.set_xlabel('Emission frequency (MHz)');a.set_ylabel('Speed along strand (Mm/s)');a.grid(alpha=0.3,which='both');a.legend(fontsize=9)
+	a.set_title('Speeds on the emitting path ($B_0$=%.0f G, %s)'%(B0,mode))
+	for B0x,lab in [(B0,' (best fit)'),(max(fit['B0_crit'],1e-3),r' ($B_{0,crit}$)')]:
+		b.plot(nu,fit['v_req']/mode_speed('fast',B0x*B1,ne,T_MK,**kw),lw=2,label='$B_0$=%.0f G'%B0x+lab)
+	b.axhline(1,color='k',lw=1);b.set_xlabel('Emission frequency (MHz)');b.set_ylabel(r'$M_f=v_{req}/v_{fast}$');b.grid(alpha=0.3);b.legend(fontsize=9)
+	b.set_title('Fast-mode Mach number of the drift source');fig.tight_layout();fig.savefig(savepath,dpi=140);plt.close(fig)
+
+def plot_radial_diagnostics(h,ne,B1,B0lo,B0hi,h_band,obs,savepath,savepath_UH,title,field_label='loop',Rstar_Mm=0.96*695.7,harmonic=1):
+	"""Radial-height diagnostics of a path (styled after stellar_nuB_nup_nuUH_driftrate.py). h [R*], ne, B1 (|B| at B0=1)
+	on the path; the |B| band spans B0lo..B0hi; grey span h_band = heights emitting the observed band. Saves two PNGs."""
+	h,o=np.unique(np.clip(h,0,None),return_index=True);ne=ne[o];B1=B1[o];Blo,Bhi=B0lo*B1,B0hi*B1
+	nup=nu_p(ne);nuBlo,nuBhi=gyro_MHz_G*Blo,gyro_MHz_G*Bhi;nuUHlo,nuUHhi=np.hypot(nup,nuBlo),np.hypot(nup,nuBhi)
+	grad=lambda y:np.gradient(y,h*Rstar_Mm);dnup,dBlo,dBhi,dUHlo,dUHhi=map(grad,(nup,nuBlo,nuBhi,nuUHlo,nuUHhi))
+	h1,h2=sorted(h_band);DIP=dict(color='b',hatch='++',alpha=0.25);olo,ohi=sorted([obs['nu_start'],obs['nu_end']]);hmax=h[-1]
+	ticks=np.array([0,0.1,0.25,0.5,1,1.5,2,2.5,3,4,5]);ticks=ticks[ticks<=hmax];tick_h=np.linspace(0,hmax,5);tick_nup=np.interp(tick_h,h,nup)
+	def hax(ax,xl=False):
+		ax.set_xscale('function',functions=(np.sqrt,np.square));ax.set_xticks(ticks);ax.xaxis.set_major_formatter(mticker.FormatStrFormatter('%g'));ax.set_xlim(0,hmax)
+		ax.axvspan(h1,h2,color='0.6',alpha=0.25,lw=0)
+		if xl:ax.set_xlabel(r'Radial height above photosphere, $h/R_\star$',fontsize=13)
+		ax.tick_params(labelsize=11);ax.grid(alpha=0.2)
+	def fscale(ax,ymax):
+		ax.set_yscale('function',functions=(lambda v:np.sqrt(np.maximum(v,0.0)),np.square));ax.set_ylim(0,1.05*ymax)
+		ax.set_yticks([t for t in [0,100,250,500,850,1500,2500,3500,5000] if t<=1.05*ymax])
+	def topax(ax,lab=True):
+		t=ax.twiny();t.set_xscale('function',functions=(np.sqrt,np.square));t.set_xlim(0,hmax);t.set_xticks(tick_h);t.set_xticklabels(['%.0f'%v for v in tick_nup])
+		if lab:t.set_xlabel(r'$\nu_p(h)$ (MHz)',fontsize=11)
+		t.tick_params(labelsize=10)
+	fig=plt.figure(figsize=(10.5,8.4));ax=fig.add_subplot(221);ax1=fig.add_subplot(223,sharex=ax);ax2=fig.add_subplot(222,sharex=ax);ax3=fig.add_subplot(224,sharex=ax)
+	ax.plot(h,ne/1e9,'k',label=r'$n_e$');ax.set_ylabel(r'$n_e$ ($10^9$ cm$^{-3}$)',fontsize=14)
+	axb=ax.twinx();axb.fill_between(h,Blo,Bhi,label='|B|: '+field_label,**DIP);axb.set_ylabel('|B| (G)',fontsize=14)
+	ax.legend(handles=list(ax.lines)+list(axb.collections),loc='upper right',fontsize=10);ax.set_title('(a) Density and |B| along the path',fontsize=13)
+	ax1.plot(h,nup,'k',label=r'$\nu_p$');ax1.fill_between(h,nuBlo,nuBhi,label=r'$\nu_B$: '+field_label,**DIP)
+	ax1.fill_between(h,olo,ohi,color='r',alpha=0.25,hatch='/',label=r'$\nu_{\rm obs}$');ax1.fill_between(h,olo/3,ohi/3,color='olive',alpha=0.25,hatch='\\',label=r'$\nu_{\rm obs}/3$')
+	fscale(ax1,max(nup.max(),nuBhi.max(),ohi));ax1.set_ylabel(r'$\nu$ (MHz)',fontsize=14);ax1.legend(fontsize=10,ncol=2);ax1.set_title(r'(b) Plasma, gyro and observing $\nu(h)$',fontsize=13)
+	ax2.fill_between(h,nup/nuBhi,nup/nuBlo,**DIP);ax2.fill_between(h,nup/ohi,nup/olo,color='r',hatch='/',alpha=0.25);ax2.fill_between(h,3*nup/ohi,3*nup/olo,color='olive',hatch='\\',alpha=0.25)
+	for v,ls in [(3,'-'),(0.3,'--'),(1.3,':')]:ax2.axhline(v,color='k',ls=ls,label=r'$\nu_p/\nu$ = %g'%v)
+	ax2.axhline(1,color='g',label=r'$\nu_p/\nu$ = 1');ax2.set_ylim(0,5);ax2.set_ylabel(r'$\nu_p/\nu$',fontsize=14);ax2.legend(loc='upper right',fontsize=9,ncol=2);ax2.set_title('(c) Frequency ratios',fontsize=13)
+	ax3.plot(h,dnup,'k',label=r'$\nabla_h\nu_p$');ax3.fill_between(h,np.minimum(dBlo,dBhi),np.maximum(dBlo,dBhi),label=r'$\nabla_h\nu_B$: '+field_label,**DIP)
+	ax3.set_yscale('symlog',linthresh=0.01);ax3.set_ylabel(r'$\nabla_h\nu$ (MHz/Mm)',fontsize=14);ax3.legend(fontsize=10);ax3.set_title('(d) Radial frequency gradients',fontsize=13)
+	for p in (ax,ax1,ax2,ax3):hax(p,xl=p in (ax1,ax3))
+	topax(ax2);topax(ax3,False);fig.suptitle(title,fontsize=10.5);fig.tight_layout();fig.savefig(savepath,dpi=130);plt.close(fig)
+	fig=plt.figure(figsize=(10.5,4.9));a=fig.add_subplot(121);b=fig.add_subplot(122,sharex=a)
+	a.plot(h,nup,'k',label=r'$\nu_p$');a.fill_between(h,nuUHlo,nuUHhi,label=r'$\nu_{\rm UH}$: '+field_label,**DIP)
+	a.fill_between(h,olo,ohi,color='r',alpha=0.25,hatch='/',label=r'$\nu_{\rm obs}$');a.fill_between(h,olo/2,ohi/2,color='olive',alpha=0.25,hatch='\\',label=r'$\nu_{\rm obs}/2$')
+	fscale(a,max(nuUHhi.max(),ohi));a.set_ylabel(r'$\nu$ (MHz)',fontsize=14);a.legend(fontsize=10,ncol=2);a.set_title(r'(a) Plasma, upper-hybrid and observing $\nu(h)$',fontsize=12)
+	b.plot(h,dnup,'k',label=r'$\nabla_h\nu_p$');b.fill_between(h,np.minimum(dUHlo,dUHhi),np.maximum(dUHlo,dUHhi),label=r'$\nabla_h\nu_{\rm UH}$: '+field_label,**DIP)
+	b.set_yscale('symlog',linthresh=0.01);b.set_ylabel(r'$\nabla_h\nu$ (MHz/Mm)',fontsize=14);b.legend(fontsize=10);b.set_title('(b) Radial frequency gradients',fontsize=12)
+	for p in (a,b):hax(p,xl=True)
+	topax(b);fig.suptitle('Upper-hybrid diagnostics - '+title.split('\n')[0],fontsize=10);fig.tight_layout();fig.savefig(savepath_UH,dpi=130);plt.close(fig)
