@@ -8,9 +8,10 @@
 	             (reduces to the isothermal form for constant T).
 * Radio frequencies: nu_p = 8.98e-3 sqrt(n_e) MHz, nu_B = 2.799249 B MHz, nu_UH = sqrt(nu_p^2+nu_B^2).
 * Progenitor speeds [Mm/s]: constant, alfven, fast, tube, kink, sausage (as in stellar_modDS_with_obs.py).
-* 1D radial |B|(h): buried-source dipole q^-3 or multipole sum_l c_l q^-(l+2), q = 1+h/L_B.
+* 1D radial |B|(h), r = 1+h, q = 1+h/L_B: 'open' r^-2, 'dipole' q^-3, 'powerlaw' q^-alpha, 'open_closed' K1 r^-2 + K2 q^-alpha,
+  'multipole' sum_l c_l q^-(l+2), or 'user' B_user(h).
 
-Importable: T_setup, T_label, hydrostatic_A, temperature, ne_profile, nu_p, nu_B, emitted_frequency, mode_speed, B_radial_1D, MODES.
+Importable: T_setup, T_label, hydrostatic_A, temperature, ne_profile, nu_p, nu_B, emitted_frequency, mode_speed, B_radial_1D, B_label, B_MODELS_1D, MODES.
 Units: h in R*, n_e in cm^-3, B in G, T in MK, speeds in Mm/s.
 """
 import numpy as np
@@ -85,9 +86,34 @@ def mode_speed(mode,B,ne,T_MK,mu=0.60,mu_e=1.18,const_v=None,rho_ratio=0.5,B_rat
 	if mode=='sausage':return va+eta*(vae-va)
 	raise ValueError('mode must be one of '+', '.join(MODES))
 
-def B_radial_1D(model,h,B0,L_B,coeff={1:0.72,2:0.21,3:0.07}):
-	"""|B|(h) [G] for the 1D radial models: 'dipole' B0 q^-3, 'multipole' B0 sum c_l q^-(l+2); q=1+h/L_B."""
-	q=1.0+np.asarray(h,dtype=float)/L_B
+B_MODELS_1D=('open','dipole','powerlaw','open_closed','multipole','user')
+
+def B_label(model,L_B=None,alpha=None,oc_ratio=None):
+	"""Short text for a 1D field model and its shape parameters (no B0), e.g. 'powerlaw (L_B=0.35, alpha=2.5)'."""
+	if model=='user':return 'user B(h)'
+	if model=='open':return 'open (r^-2)'
+	x='L_B=%g'%L_B+(', alpha=%g'%alpha if model in('powerlaw','open_closed') else '')+(', K1/K2=%g'%oc_ratio if model=='open_closed' else '')
+	return '%s (%s)'%(model,x)
+
+def B_radial_1D(model,h,B0,L_B,alpha=3.0,oc_ratio=1.0,coeff={1:0.72,2:0.21,3:0.07},B_func=None):
+	"""|B|(h) [G] for the 1D radial models, h [R*], r = 1+h, q = 1+h/L_B:
+	'open' B0 r^-2 (radial open field, i.e. L_B = 1; L_B ignored); 'dipole' B0 q^-3; 'powerlaw' B0 q^-alpha (alpha>0, e.g. 2 for an open-like q^-2);
+	'multipole' B0 sum_l c_l q^-(l+2); 'open_closed' K1 r^-2 + K2 q^-alpha (alpha>2) with K1+K2 = B0 (total at h=0)
+	and K1/K2 = oc_ratio; 'user' B_func(h) [G] as written by the user (B0, L_B, alpha ignored).
+	All but 'user' are B0 x a fixed shape."""
+	h=np.asarray(h,dtype=float)
+	if model=='user':
+		B=np.broadcast_to(np.asarray(B_func(h),dtype=float),h.shape).copy()
+		if np.any(~np.isfinite(B))or np.any(B<=0):raise ValueError('B_user(h) must return finite |B|>0 [G] at every height.')
+		return B
+	if model=='open':return B0*(1.0+h)**-2
+	q=1.0+h/L_B
+	if model=='powerlaw'and not alpha>0:raise ValueError("alpha must be > 0 for 'powerlaw'.")
+	if model=='open_closed'and not alpha>2:raise ValueError("alpha must be > 2 for 'open_closed' (closed part steeper than the open r^-2).")
 	if model=='dipole':return B0*q**-3
+	if model=='powerlaw':return B0*q**-alpha
 	if model=='multipole':return B0*sum(c*q**-(l+2) for l,c in coeff.items())
-	raise ValueError("1D field model must be 'dipole' or 'multipole'.")
+	if model=='open_closed':
+		if not oc_ratio>=0:raise ValueError('open_closed_ratio (K1/K2) must be >= 0.')
+		return B0*(oc_ratio*(1.0+h)**-2+q**-alpha)/(1.0+oc_ratio)
+	raise ValueError('1D field model must be one of '+', '.join(B_MODELS_1D))

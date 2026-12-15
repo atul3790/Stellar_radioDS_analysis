@@ -1,6 +1,6 @@
 # Stellar_radioDS_analysis
 
-**A living modelling project.** The code changes as the models grow; changes are listed in [CHANGELOG.md](CHANGELOG.md), and the current status and open items are at the end of this file.
+**A living modelling project.** The code changes as the models grow; changes are listed in [CHANGELOG.md](CHANGELOG.md), and the current status and open items are at the end of this file. For a worked example on AB Dor A, with commands, numbers and figures, see **[EXAMPLE.md](EXAMPLE.md)**.
 
 Forward models and parameter searches for drifting coherent radio bursts on stars. A progenitor (MHD disturbance or constant-speed driver) moves along a coronal magnetic strand. The emitted frequency, harmonic × (ν_p | ν_B | ν_UH), changes with the local plasma along the way and traces a track in the dynamic spectrum. The searches fit that track to an observed ridge t = C + A (ν/ν_ref)^β.
 
@@ -16,10 +16,22 @@ The main products of every model and of the best models of every search:
 
 There are two geometries:
 
-- **3D loop**: a loop on the stellar sphere (Heliographic Stonyhurst axes) at an active region given by lat, lon, tilt, footpoint separation and aspect. The field model is one of:
+- **3D loop**: a loop on the stellar sphere (star-centred axes: z along the rotation axis, x toward lon 0; lat/lon as in Heliographic Stonyhurst) at an active region given by lat, lon, tilt, footpoint separation and aspect. The field model is one of:
   - **`dipole`**: a buried point dipole, B = k/r³ (2 cos θ r̂ + sin θ θ̂). The moment m lies along the footpoint baseline, so the tilt orients m. The depth is solved so that the dipole field line through both footpoints has the requested aspect. The loop *is* that field line, with zero misalignment. B0 = |B| at the footpoints.
   - **`VCA3`**: two buried VCA3-NLFFF sources (Aschwanden 2019) of opposite sign under the footpoints, filling a prescribed semi-elliptical strand. The strand-to-field misalignment is reported. B0 = source strength.
-- **1D radial**: radial profiles n_e(h) and |B|(h), with B either a buried dipole B0 q⁻³ or a multipole Σ c_l q^-(l+2), q = 1 + h/L_B. The strand is tilted by θ from the radial direction: a step ds along it climbs dh = ds cos θ, so t = ∫ R★|dh| / (cos θ · v).
+  - **`user`**: your own field, given as the functions `Br(r,th,ph)`, `Bth(r,th,ph)` and `Bph(r,th,ph)` in the parameter file. Their coordinates are star-centred spherical: r in R★ from the centre, th the colatitude from the rotation axis, ph the longitude in the lat/lon frame, angles in radians. The loop is the field line traced (RK4) from the footpoint at (lat, lon) until it returns to the surface (closed) or reaches `trace_rmax` (open). B0 = |B| at that footpoint, so the field is scaled. tilt, separation and aspect are not used: the traced separation and aspect are reported. Because the line depends on where it starts, the 3D search fits each (lat, lon) on its own.
+- **1D radial**: radial profiles n_e(h) and |B|(h), r = 1 + h, q = 1 + h/L_B, with `B_models`:
+
+  | B_model | B(h) | inputs |
+  |---|---|---|
+  | `open` | B0 r⁻², radial open field (L_B = 1 by construction) | B0 |
+  | `dipole` | B0 q⁻³ (Aschwanden's B_foot (1+h/h_D)⁻³) | B0, L_B |
+  | `powerlaw` | B0 q^−α, α > 0 (any other fall-off, e.g. α = 2) | B0, L_B, alpha |
+  | `open_closed` | K1 r⁻² + K2 q^−α, α > 2 | B0 = K1+K2 and open_closed_ratio = K1/K2, both at h = 0; L_B, alpha |
+  | `multipole` | B0 Σ c_l q^-(l+2) | B0, L_B, multipole_coeff |
+  | `user` | your `def B_user(h)` in the parameter file (h in R★ → G) | — |
+
+  The strand is tilted by θ from the radial direction: a step ds along it climbs dh = ds cos θ, so t = ∫ R★|dh| / (cos θ · v).
 
 Both geometries use the same corona: a two-component hydrostatic model with total base density n0 and plane-parallel (AR) fraction ppf. The temperature is set by `T_profile`:
 
@@ -55,8 +67,10 @@ loop3D_DS_search.py     (2) 3D search: geometry x corona x B0 (x lat/lon/tilt) f
 radial1D_DS_model.py    (3a) 1D radial profiles + strand tilt -> tracks
 radial1D_DS_search.py   (3b) 1D search: B model, L_B, corona, cos(theta), B0
 stellar_nuB_nup_nuUH_driftrate.py   radial n_e, B, nu_p, nu_B, nu_UH and gradient diagnostics (unchanged, own INPUT block)
-inputs/<script>_inputs.py           every setting of each launcher, with its parameter guide
+inputs/<script>_inputs.py           every setting of each launcher: guide on top, values below in themed sections
 core/                               worker modules
+EXAMPLE.md, docs/example/           worked example (AB Dor A) and its figures
+CHANGELOG.md                        changes, newest first
 ```
 
 ## Settings: parameter files
@@ -66,7 +80,9 @@ Each launcher's INPUT block has one setting, `param_file`. By default it points 
 - copy that file (for example one per star or event, kept with the event) and give the copy on the command line, or
 - edit the file in `inputs/` directly.
 
-A copy only needs the settings it changes. Any setting it leaves out keeps the value in `inputs/`, and an unknown name stops the run. Besides `name=value` lines, a parameter file may define the function `T_user(h)`.
+A copy only needs the settings it changes. Any setting it leaves out keeps the value in `inputs/`, and an unknown name stops the run. Besides `name=value` lines, a parameter file may define functions: `T_user(h)` (temperature), `B_user(h)` (1D field) and `Br`, `Bth`, `Bph` (3D field). Import numpy in the file if the functions use it.
+
+The templates keep the full parameter guide at the top. Below it, the values are grouped under the same themes (paths, star, temperature, density, field, progenitor, emission, observed ridge, plotting/outputs), with a short note beside each less obvious setting, so you need not scroll back up to the guide.
 
 ```bash
 python loop3D_DS_search.py /data/ABDor/3D_analysis/pipeline_params/ABDor_loop3D_search_run2.py
@@ -116,7 +132,7 @@ Grid settings in the searches can be written three ways:
 - Filters:
   - VCA3 loops: rejected if misaligned by more than `max_misalign`;
   - all placements: rejected if less than `min_visible_frac` of the emitting segment is visible (not behind the star). `all_fits.csv` also lists `beam_par_frac` and `beam_perp_frac` (diagnostic, with `beam_deg`), `los_med_deg` and `beam_angle_med_deg`.
-- lat, lon and tilt do not change the track (the corona is spherically symmetric). They decide only what the observer receives: occultation, and the beaming diagnostic.
+- For `dipole` and `VCA3`, lat, lon and tilt do not change the track (the corona is spherically symmetric). They decide only what the observer receives: occultation and the beaming diagnostic. For `user` fields the traced line changes with (lat, lon), so each placement is fitted on its own; `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
 - **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
 - Outputs:
   - `all_fits.csv`, `best_per_mode.csv`, `shock_check.csv`;
@@ -129,7 +145,7 @@ Grid settings in the searches can be written three ways:
 
 **(3b) `radial1D_DS_search.py`**
 
-- Scans B model × L_B × T × n0 × ppf × harmonic × cos θ, fitting B0 for each mode.
+- Scans B model × L_B (× alpha, open_closed_ratio where used) × T × n0 × ppf × harmonic × cos θ, fitting B0 for each mode.
 - Default score: `drift_beta` = √(((drift − drift_obs)/drift_tol)² + ((β − β_obs)/β_err)²), as in `stellar_MHD_par_search.py`. `chi2` is also available.
 - Outputs:
   - `all_fits.csv`, `best_per_mode.csv`, `best_per_cos_theta.csv`;
@@ -140,11 +156,11 @@ Grid settings in the searches can be written three ways:
 
 | Module | Functions |
 |---|---|
-| `stellar_atmos.py` | `T_setup`, `T_label`, `temperature`, `hydrostatic_A`, `ne_profile` (isothermal or T(h)), `nu_p`, `nu_B`, `emitted_frequency`, `mode_speed`, `B_radial_1D` |
-| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `near_leg_tilt`, `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `plot_loop3d` |
+| `stellar_atmos.py` | `T_setup`, `T_label`, `temperature`, `hydrostatic_A`, `ne_profile` (isothermal or T(h)), `nu_p`, `nu_B`, `emitted_frequency`, `mode_speed`, `B_radial_1D` (open, dipole, powerlaw, open_closed, multipole, user), `B_label`, `B_MODELS_1D` |
+| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `user_field` (spherical components → Cartesian), `trace_field_line` (RK4 field-line tracing), `near_leg_tilt`, `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `plot_loop3d` |
 | `drift_track.py` | `grid`, `obs_from_settings`, `observed_t`, `observed_sigma`, `fit_powerlaw`, `path_track` (full-resolution track along any path), `fit_path_grid` (vectorised B0 fit of one path for all modes) |
 | `ds_plots.py` | `plot_track_DS`, `plot_key`, `plot_path_profiles`, `plot_speeds_mach`, `plot_radial_diagnostics` |
-| `load_params.py` | `load_params` (as in Dynamic_structure_tracking, but it also keeps functions defined in the parameter file, such as `T_user`) |
+| `load_params.py` | `load_params` (as in Dynamic_structure_tracking, but it also keeps functions defined in the parameter file, such as `T_user`, `B_user`, `Br`) |
 
 ## Example
 
@@ -174,27 +190,35 @@ The pipeline was built from earlier, unreleased scripts (October–November 2026
   - A constant `T_user` reproduces the isothermal results to ~1e-8, in both 1D and 3D.
   - The T(h) density integral agrees with an independent ODE solve (scipy `solve_ivp`) to 3e-8, for both components.
 - **1D search vs `stellar_MHD_par_search.py` (at 3 MK).** Same best B0 at every cos θ; scores within 1.5%. The search compares tracks on an `n_nu` frequency grid; the original used the full height grid.
+- **New field options (2026-12-15).**
+  - A 3D `user` field set equal to the pipeline's buried dipole reproduces the `dipole` model: duration, β, path and near leg agree to about 1e-7.
+  - The traced axis-dipole line lies on r = sin²θ/sin²θ₀ to 3e-7.
+  - The 1D formulas and the `open_closed` normalisation are checked directly.
+  - The earlier results are unchanged.
 
 ## Notes and limitations
 
-- **lat, lon and tilt do not change the drift.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
+- **lat, lon and tilt do not change the drift for `dipole` and `VCA3`.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
 - **Temperature.** With `T_profile='user'`, the searches run the single T(h) you supply. To scan temperatures, either run several parameter files or use `'isothermal'` with `T_grid`.
 - **What B0 means depends on the model.**
   - 3D `dipole`: |B| at the footpoints.
   - 3D `VCA3`: the source strength.
-  - 1D: |B| at h = 0.
+  - 3D `user`: |B| at the starting footpoint (lat, lon); the user field is scaled to it.
+  - 1D: |B| at h = 0 (`open_closed`: the total K1 + K2); 1D `user`: not used.
 - **Density convention.** n0 is the TOTAL base density. The original 1D model used n0_pp = n0_ss = 1e10, which equals n0 = 2e10 with ppf = 0.5.
 - **What the searches check.** With `nuB`/`nuUH`, the band must be crossed monotonically for every scanned B0. The best model is always recomputed and plotted on the full-resolution path.
 
 ## Status and open items
 
-Current state (2026-12-11):
+Current state (2026-12-15):
 
-- 3D loops (dipole, VCA3) and 1D radial strands, isothermal or user T(h) corona, six progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
+- 3D loops (dipole, VCA3, or a field line traced through a user field B(r, θ, φ)) and 1D radial strands (open, dipole, power-law, open + closed, multipole or user B(h)).
+- Isothermal or user T(h) corona, six progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
 - Occultation by the star is applied; beaming (along or perpendicular to the motion) is a diagnostic only.
 
 Open items, not yet in the model:
 
 - refraction and the escape of emission through denser plasma (e.g. occultation by the critical layer), and free-free absorption;
 - direction-dependent emission patterns tied to the emission process (e.g. a hollow cone about B);
-- non-spherical coronae (the drift does not depend on the AR placement for now).
+- non-spherical coronae (for dipole and VCA3 the drift does not depend on the AR placement for now);
+- user fields from data, e.g. PFSS or ZDI extrapolations, read from a file rather than written as functions.

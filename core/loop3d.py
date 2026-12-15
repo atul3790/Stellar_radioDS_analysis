@@ -5,7 +5,7 @@ An active region is placed by the centre of its footpoint baseline (lat, lon), t
 +longitude toward +latitude) and the footpoint separation 'diam' (great-circle arc length / R*).
 'aspect' = loop height / half footpoint separation (apex radius = cos(diam/2) + aspect sin(diam/2)).
 
-Two field models (field_model):
+Three field models (field_model):
 * 'dipole': a buried point dipole, B = k/r^3 (2 cos(t) r_hat + sin(t) t_hat), under the AR centre with its
   moment m along the footpoint baseline (so the tilt orients m). Its depth is solved so that the dipole field
   line through both footpoints has the requested aspect; the loop IS that field line (misalignment 0).
@@ -14,8 +14,14 @@ Two field models (field_model):
   depth d (default diam/2), twist b (None -> 0.1/d; 0 -> potential). The loop is the prescribed semi-elliptical
   strand of Stellar_3Dmod_Bne_library_builder.py filled with |B|; the strand-to-field misalignment is reported.
   B0 = VCA3 source strength.
+* 'user': the user's field components Br(r,th,ph), Bth(r,th,ph), Bph(r,th,ph) [any units] in star-centred spherical
+  coordinates: r [R*] from the centre (1 = surface), th = colatitude from the north (z) axis [rad], ph = longitude
+  [rad] (same frame as lat/lon). The loop is the field line traced from the footpoint at (lat, lon) (RK4, step ds,
+  started along the outward field) until it returns to r = 1 (closed) or reaches r_max (open); misalignment 0.
+  diam, aspect and tilt are not used (the traced footpoint separation and aspect are reported).
+  B0 = |B| at the starting footpoint (the field is scaled).
 
-Importable: ar_basis, dipole_loop, vca3_loop, vca_source_field, vca3_field, near_leg_tilt, build_loop, loop_path,
+Importable: ar_basis, dipole_loop, vca3_loop, vca_source_field, vca3_field, near_leg_tilt, user_field, trace_field_line, build_loop, loop_path,
 visibility, observability, plot_loop3d.
 """
 import numpy as np
@@ -87,6 +93,39 @@ def vca3_field(pts,feet,B0,b,depth):
 		ax=p/np.linalg.norm(p);B+=vca_source_field(pts,(np.linalg.norm(p)-depth)*ax,ax,pol*B0,b,depth)
 	return B
 
+def user_field(pts,Br,Bth,Bph):
+	"""Cartesian field (N,3) at points pts (N,3) [R*] from the user's spherical components Br, Bth, Bph (r, th, ph)."""
+	pts=np.atleast_2d(pts);r=np.linalg.norm(pts,axis=1);th=np.arccos(np.clip(pts[:,2]/r,-1,1));ph=np.arctan2(pts[:,1],pts[:,0])
+	br,bt,bp=(np.broadcast_to(np.asarray(f(r,th,ph),dtype=float),r.shape) for f in (Br,Bth,Bph))
+	ct,st,cp,sp=np.cos(th),np.sin(th),np.cos(ph),np.sin(ph)
+	B=(br*st*cp+bt*ct*cp-bp*sp)[:,None]*[1,0,0]+(br*st*sp+bt*ct*sp+bp*cp)[:,None]*[0,1,0]+(br*ct-bt*st)[:,None]*[0,0,1]
+	if not np.all(np.isfinite(B)):raise ValueError('Br, Bth, Bph must be finite along the traced field line.')
+	return B
+
+def trace_field_line(lat_deg,lon_deg,Bfuncs,ds=2e-3,r_max=5.0,n=3000):
+	"""Field line of the user field Bfuncs=(Br,Bth,Bph) from the surface point (lat, lon), started along the outward
+	field (RK4, step ds [R*]), until it returns to r=1 (closed) or reaches r_max (open).
+	Returns X (n,3) from the starting footpoint, uniform in arc length, and closed (bool)."""
+	c=ar_basis(lat_deg,lon_deg,0.0)[0];B=user_field(c,*Bfuncs)[0];br=B@c
+	if not np.isfinite(br) or br==0:raise ValueError('user field: Br = 0 at the footpoint (lat %g, lon %g); no loop starts there.'%(lat_deg,lon_deg))
+	sg=np.sign(br)
+	def f(x):
+		b=user_field(x,*Bfuncs)[0];nb=np.linalg.norm(b)
+		if nb==0:raise ValueError('user field: |B| = 0 on the traced field line.')
+		return sg*b/nb
+	X=[c];x=c.copy();closed=False
+	for _ in range(int(20*r_max/ds)):
+		k1=f(x);k2=f(x+0.5*ds*k1);k3=f(x+0.5*ds*k2);k4=f(x+ds*k3);xn=x+ds*(k1+2*k2+2*k3+k4)/6;rn=np.linalg.norm(xn)
+		if rn<1:  # back at the surface: end exactly on r=1
+			r0=np.linalg.norm(x);xn=x+(xn-x)*(r0-1)/(r0-rn);X.append(xn/np.linalg.norm(xn));closed=True;break
+		X.append(xn);x=xn
+		if rn>=r_max:break
+	else:raise ValueError('user field: the field line neither closed nor reached r_max within %d steps.'%int(20*r_max/ds))
+	X=np.array(X)
+	if len(X)<4:raise ValueError('user field: the traced field line is shorter than 3 steps; reduce trace_ds.')
+	s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))]);su=np.linspace(0,s[-1],n)
+	return np.column_stack([np.interp(su,s,X[:,k]) for k in range(3)]),closed
+
 def near_leg_tilt(lat_deg,lon_deg,tilt_deg,direction,view_lat_deg=0.0,view_lon_deg=0.0):
 	"""Baseline angle that puts the progenitor's path on the loop leg nearer the observer.
 	tilt_deg in [-90, 90] gives only the baseline axis (angle from the latitude circle toward north). 'down' runs
@@ -98,26 +137,42 @@ def near_leg_tilt(lat_deg,lon_deg,tilt_deg,direction,view_lat_deg=0.0,view_lon_d
 	if direction not in ('down','up'):raise ValueError("direction must be 'down' or 'up'.")
 	return tilt_deg+180.0 if (k<0 if direction=='down' else k>0) else tilt_deg
 
-def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=None,twist=None,n=3000,near_leg=None,view=(0.0,0.0)):
-	"""Loop strand with its field. field_model 'dipole' or 'VCA3' (module docstring).
+def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=None,twist=None,n=3000,near_leg=None,view=(0.0,0.0),
+	Bfuncs=None,trace_ds=2e-3,trace_rmax=5.0):
+	"""Loop strand with its field. field_model 'dipole', 'VCA3' or 'user' (module docstring; 'user' needs
+	Bfuncs=(Br,Bth,Bph) and ignores tilt, diam, aspect; near_leg then orders the traced line so the path runs on the
+	leg nearer the observer, or, for an open line, from r_max down ('down') or up from the footpoint ('up')).
+	trace_ds [R*], trace_rmax [R*]: tracing step and outer radius ('user').
 	depth, twist: VCA3 only (None -> diam/2 and 0.1/depth). near_leg: None (tilt_deg used as given, 0-360) or the
 	path direction 'down'/'up': then tilt_deg (-90..90) is the baseline axis and the footpoint order is chosen so the
 	path runs on the leg nearer the observer at view = (lat, lon) (near_leg_tilt). Returns dict xyz (N,3), feet (2,3),
 	s [R*], h [R*], B (N,3), Bmag, tangent, misalign [deg], depth, b, field_model, the inputs and tilt_baseline [deg]."""
-	tb=tilt_deg if near_leg is None else near_leg_tilt(lat_deg,lon_deg,tilt_deg,near_leg,*view)
-	if field_model=='dipole':
+	tb=tilt_deg if near_leg is None or field_model=='user' else near_leg_tilt(lat_deg,lon_deg,tilt_deg,near_leg,*view)
+	closed=None
+	if field_model=='user':
+		X,closed=trace_field_line(lat_deg,lon_deg,Bfuncs,trace_ds,trace_rmax,n);B0n=np.linalg.norm(user_field(X[0],*Bfuncs)[0])
+		if near_leg is not None:
+			o=ar_basis(*view,0.0)[0]
+			if closed and ((o@X[-1]<o@X[0]) if near_leg=='down' else (o@X[0]<o@X[-1])):X=X[::-1]
+			if not closed and near_leg=='down':X=X[::-1]
+		B=user_field(X,*Bfuncs)*B0/B0n;F=np.array([X[0],X[-1]]) if closed else X[[0 if near_leg!='down' else -1]]
+		P=mh=None;D=b=tb=np.nan
+		if closed:
+			hs=0.5*np.arccos(np.clip(F[0]@F[1],-1,1));diam=2*hs;aspect=(np.linalg.norm(X,axis=1).max()-np.cos(hs))/np.sin(hs)
+		else:diam=aspect=np.nan
+	elif field_model=='dipole':
 		X,F,P,mh,D=dipole_loop(lat_deg,lon_deg,tb,diam,aspect,n)
 		B=dipole_field(X,P,mh);B*=B0/np.linalg.norm(B[0]);b=np.nan
 	elif field_model=='VCA3':
 		X,F=vca3_loop(lat_deg,lon_deg,tb,diam,aspect,n)
 		D=0.5*diam if depth is None else float(depth);b=0.1/D if twist is None else float(twist)
 		B=vca3_field(X,F,B0,b,D);P=mh=None
-	else:raise ValueError("field_model must be 'dipole' or 'VCA3'.")
+	else:raise ValueError("field_model must be 'dipole', 'VCA3' or 'user'.")
 	s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))])
 	tg=np.gradient(X,axis=0);tg/=np.linalg.norm(tg,axis=1)[:,None]
 	Bm=np.linalg.norm(B,axis=1);mis=np.degrees(np.arccos(np.clip(np.abs(np.einsum('ij,ij->i',B,tg))/np.where(Bm>0,Bm,1),0,1)))
 	return dict(field_model=field_model,xyz=X,feet=F,s=s,h=np.linalg.norm(X,axis=1)-1,B=B,Bmag=Bm,tangent=tg,misalign=mis,
-		depth=D,b=b,B0=B0,dipole_pos=P,mhat=mh,lat=lat_deg,lon=lon_deg,tilt=tilt_deg,tilt_baseline=tb,diam=diam,aspect=aspect)
+		depth=D,b=b,B0=B0,dipole_pos=P,mhat=mh,lat=lat_deg,lon=lon_deg,tilt=tilt_deg,tilt_baseline=tb,diam=diam,aspect=aspect,closed=closed)
 
 def loop_path(loop,direction='down',Rstar_Mm=0.96*695.7):
 	"""Progenitor path on the loop. 'down': apex -> footpoint 2; 'up': footpoint 1 -> apex.

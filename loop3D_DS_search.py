@@ -45,7 +45,9 @@ def _ctx(P):
 		obs=obs,nu=np.linspace(obs['nu_start'],obs['nu_end'],int(P['n_nu'])),Rmm=P['Rstar']*695.7)
 
 def _geoms(P):
-	"""Loop geometries: dicts diam, aspect, depth, twist (depth/twist None for 'dipole')."""
+	"""Loop geometries: dicts diam, aspect, depth, twist (depth/twist None for 'dipole'; one empty geometry for 'user',
+	whose loop is traced from the field)."""
+	if P['field_model']=='user':return [dict(diam=np.nan,aspect=np.nan,depth=None,twist=None)]
 	G=[]
 	for d,a in itertools.product(grid(P['diam_grid']),grid(P['aspect_grid'])):
 		if P['field_model']=='dipole':G.append(dict(diam=float(d),aspect=float(a),depth=None,twist=None))
@@ -55,19 +57,22 @@ def _geoms(P):
 def run_search(P):
 	"""Full grid search. Returns the DataFrame of all fits (also saved as all_fits.csv)."""
 	C=_ctx(P);B0s=grid(P['B0_grid'],log=True);n0s=grid(P['n0_grid'],log=True)
-	places=list(itertools.product(grid(P['lat_grid']),grid(P['lon_grid']),grid(P['tilt_grid'])))
+	places=list(itertools.product(grid(P['lat_grid']),grid(P['lon_grid']),grid(P['tilt_grid']) if P['field_model']!='user' else [0.0]))
 	Tf=T_setup(P)
 	atms=list(itertools.product(grid(P['T_grid']) if Tf is None else ['user'],n0s,grid(P['ppf_grid']),grid(P['harmonics'])))
-	geoms=_geoms(P);rows=[];t0=time.time()
-	print('%d geometries x %d coronae x %d placements, %d B0 values, modes %s'%(len(geoms),len(atms),len(places),len(B0s),P['modes']))
-	for gi,g in enumerate(geoms):
-		try:loops=[build_loop(P['field_model'],la,lo,ti,g['diam'],g['aspect'],1.0,g['depth'],g['twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg'])) for la,lo,ti in places]
-		except ValueError as e:print('skip',g,e);continue
+	# spherically symmetric corona: one fit per geometry serves all placements; a user field's line changes with the
+	# placement, so there every placement is fitted on its own
+	jobs=[(g,places) for g in _geoms(P)] if P['field_model']!='user' else [(_geoms(P)[0],[p]) for p in places]
+	rows=[];t0=time.time()
+	print('%d loop fits x %d coronae (%d placements), %d B0 values, modes %s'%(len(jobs),len(atms),len(places),len(B0s),P['modes']))
+	for gi,(g,places) in enumerate(jobs):
+		try:loops=[build_loop(P['field_model'],la,lo,ti,g['diam'],g['aspect'],1.0,g['depth'],g['twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax']) for la,lo,ti in places]
+		except ValueError as e:print('skip',g,places if P['field_model']=='user' else '',e);continue
 		pa=[loop_path(L,P['direction'],C['Rmm']) for L in loops];p0=pa[0];L0=loops[0]
 		VL=[observability(p['xyz'],p['tangent'],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg']) for p in pa]
 		mis=float(np.median(L0['misalign']))
-		base0=dict(field_model=P['field_model'],diam=g['diam'],aspect=g['aspect'],depth=L0['depth'],b=L0['b'],
-			twist='' if P['field_model']=='dipole' else ('default' if g['twist'] is None else g['twist']),apex_h=float(L0['h'].max()),misalign_med=mis)
+		base0=dict(field_model=P['field_model'],diam=L0['diam'],aspect=L0['aspect'],depth=L0['depth'],b=L0['b'],closed=L0['closed'],
+			twist='' if P['field_model'] in('dipole','user') else ('default' if g['twist'] is None else g['twist']),apex_h=float(L0['h'].max()),misalign_med=mis)
 		for T,n0,ppf,harm in atms:
 			Tp=T if Tf is None else temperature(p0['h'],T_func=Tf)
 			ne=ne_profile(p0['h'],T,n0,ppf,**C['star'],T_func=Tf)
@@ -85,7 +90,7 @@ def run_search(P):
 				bf=lambda k:np.nan if ob[k] is None else float((ob[k]&ob['unocculted'])[em].mean())
 				rows.append(dict(r,lat=la,lon=lo,tilt=ti,tilt_baseline=Lp['tilt_baseline'],visible_frac=fr('unocculted'),beam_par_frac=bf('par'),beam_perp_frac=bf('perp'),
 					los_med_deg=float(np.median(ob['los_deg'][em])),beam_angle_med_deg=float(np.median(ob['beam_angle_deg'][em]))))
-		if (gi+1)%max(1,len(geoms)//10)==0:print('  %d/%d geometries, %.0f s'%(gi+1,len(geoms),time.time()-t0))
+		if (gi+1)%max(1,len(jobs)//10)==0:print('  %d/%d loop fits, %.0f s'%(gi+1,len(jobs),time.time()-t0))
 	df=pd.DataFrame(rows);df.to_csv(os.path.join(P['outdir'],'all_fits.csv'),index=False)
 	return df
 
@@ -99,7 +104,7 @@ def plot_pick(P,row,tag):
 	"""Recompute one model on the full-resolution path, plot it and save the JSON and arrays. Returns the summary dict."""
 	C=_ctx(P);mode=P['best_mode'];B0=float(row[mode+'_B0']) if mode!='constant' else 1.0
 	tw=None if row['twist'] in ('default','',None) or (isinstance(row['twist'],float) and np.isnan(row['twist'])) else float(row['twist'])
-	L=build_loop(P['field_model'],row['lat'],row['lon'],row['tilt'],row['diam'],row['aspect'],B0,None if P['field_model']=='dipole' else row['depth'],tw,P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']))
+	L=build_loop(P['field_model'],row['lat'],row['lon'],row['tilt'],row['diam'],row['aspect'],B0,None if P['field_model']=='dipole' else row['depth'],tw,P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'])
 	pa=loop_path(L,P['direction'],C['Rmm']);T=row['T_MK'];Tf=T_setup(P);Tp=temperature(pa['h'],T if Tf is None else None,Tf)
 	ne=ne_profile(pa['h'],T,row['n0'],row['ppf'],**C['star'],T_func=Tf);nu=emitted_frequency(ne,pa['Bmag'],P['relation'],row['harm'])
 	f=fit_path_grid(pa['s'],ne,pa['Bmag']/B0,Tp,grid(P['B0_grid'],log=True),P['modes'],C['obs'],C['nu'],P['relation'],row['harm'],P['score'],P['drift_tol'],C['skw'])
@@ -107,8 +112,12 @@ def plot_pick(P,row,tag):
 	v=mode_speed(mode,pa['Bmag'],ne,Tp,const_v=cv,**C['skw'])
 	tr=path_track(pa['s'],nu,v,C['obs']['nu_start'],C['obs']['nu_end'],C['obs']['t_start'],P['nu_ref'],extra=dict(h=pa['h'],ne=ne,B=pa['Bmag'],T=Tp,idx=pa['idx']))
 	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(L['h'])-1);tr['seen']=observability(L['xyz'][ii],L['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'])['unocculted']
-	fl='%s%s'%(P['field_model'],(' d=%.2f R$_\\star$ b=%.3g'%(L['depth'],L['b'])) if P['field_model']=='VCA3' else ' depth %.3f R$_\\star$'%L['depth'])
-	ttl=(f"{P['star_name']}: {fl}; sep {row['diam']:g} R$_\\star$ ({np.degrees(row['diam']):.0f}$^\\circ$), aspect {row['aspect']:g}, misalign {row['misalign_med']:.0f}$^\\circ$; AR lat {row['lat']:g} lon {row['lon']:g} tilt {row['tilt']:g} (near leg)\n"
+	if P['field_model']=='user':
+		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {row['lat']:g}, lon {row['lon']:g} ("+(f"closed: sep {L['diam']:.3g} R$_\\star$, aspect {L['aspect']:.3g}" if L['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+")"
+	else:
+		fl='%s%s'%(P['field_model'],(' d=%.2f R$_\\star$ b=%.3g'%(L['depth'],L['b'])) if P['field_model']=='VCA3' else ' depth %.3f R$_\\star$'%L['depth'])
+		geo=f"{fl}; sep {row['diam']:g} R$_\\star$ ({np.degrees(row['diam']):.0f}$^\\circ$), aspect {row['aspect']:g}, misalign {row['misalign_med']:.0f}$^\\circ$; AR lat {row['lat']:g} lon {row['lon']:g} tilt {row['tilt']:g} (near leg)"
+	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(T,Tp)}, $n_{{e,0}}$={row['n0']:.2e} cm$^{{-3}}$, AR fraction {row['ppf']:g}, {row['harm']:g}x{P['relation']}; {mode} B$_0$={B0:.0f} G, {P['score']}={row[mode+'_score']:.3f}")
 	o=os.path.join(P['outdir'],tag)
 	plot_track_DS([(mode+' (B0=%.0f G)'%B0 if mode!='constant' else 'constant %.2f Mm/s'%cv,tr)],C['obs'],o+'_DS.png',ttl,P['ridge_fwhm_s'])

@@ -1,7 +1,7 @@
 """Settings for loop3D_DS_search.py: every setting with its value, and the parameter guide.
 
 Copy this file (e.g. one per star/event) and give the copy as param_file, or on the command line:
-python loop3D_DS_search.py my_settings.py. Settings left out of a copy keep the values here. Plain name=value lines, plus the function T_user(h).
+python loop3D_DS_search.py my_settings.py. Settings left out of a copy keep the values here. Plain name=value lines, plus the functions T_user(h) and Br, Bth, Bph.
 Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n values (log-spaced for n0_grid, B0_grid).
 """
 #################### INPUT PARAMETER GUIDE ####################
@@ -18,7 +18,9 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # n0_grid     : TOTAL base electron densities [cm^-3] (tuple -> log grid).
 # ppf_grid    : plane-parallel (AR) fractions of n0.
 # ---- loop and field
-# field_model : 'dipole' or 'VCA3' (see loop3D_DS_model_inputs.py). One per run.
+# field_model : 'dipole', 'VCA3' or 'user' (see loop3D_DS_model_inputs.py). One per run.
+#               'user': Br, Bth, Bph below (r [R*], colatitude th, longitude ph [rad]); each (lat, lon) is a
+#               footpoint whose field line is traced and fitted on its own; tilt, diam, aspect grids are not used.
 # lat_grid, lon_grid, tilt_grid : AR centre latitude/longitude and baseline tilt [deg].
 #               tilt is the baseline AXIS: angle from the local latitude circle (east-west) toward north,
 #               within -90..90 deg. The footpoint order is chosen automatically so that the progenitor runs on the
@@ -33,6 +35,7 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # twist_grid  : VCA3 twist: None -> 0.1/depth, 0.0 -> potential [VCA3 only].
 # max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
 # n_loop      : points along each loop.
+# trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
 # ---- progenitor and emission
 # modes       : progenitor modes to fit: 'fast','alfven','tube','kink','sausage','constant' (best constant speed).
 # rho_ratio, B_ratio, eta : kink/sausage external medium (as in stellar_atmos.mode_speed).
@@ -63,57 +66,82 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               True also saves the older _profiles and _radial/_radial_UH figures.
 # ridge_fwhm_s: synthetic ridge width in the dynamic-spectrum plot [s].
 ###############################################################
-basedir='/path/to/working_folder'
-outdir='loop3D_DS_search'
-star_name='AB Dor A'
-Mstar=0.86
-Rstar=0.96
-mu=0.60
-mu_e=1.18
-T_grid=[5.0,7.5,10.0,12.5,15.0]
-T_profile='isothermal'
 import numpy as np
+
+########### paths ###########
+basedir='/path/to/working_folder'
+outdir='loop3D_DS_search'       # inside basedir
+
+########### star ###########
+star_name='AB Dor A'
+Mstar=0.86                      # [Msun]
+Rstar=0.96                      # [Rsun]
+mu=0.60                         # mean mass per particle [m_p]
+mu_e=1.18                       # mean mass per electron [m_p]
+
+########### temperature ###########
+T_grid=[5.0,7.5,10.0,12.5,15.0]  # [MK], used when T_profile='isothermal'
+T_profile='isothermal'          # 'isothermal' or 'user' (T_user below)
 def T_user(h):
 	# Example: 2 MK at the base rising to 8 MK with a 0.3 R* scale. Edit freely; used only when T_profile='user'.
 	return 2.0+6.0*(1-np.exp(-h/0.3))
-n0_grid=(1.0e10,1.0e11,11)
-ppf_grid=[0.5,0.8,1.0]
-field_model='VCA3'
-lat_grid=30.0
+
+########### density ###########
+n0_grid=(1.0e10,1.0e11,11)      # TOTAL base n_e [cm^-3]; tuple -> log grid
+ppf_grid=[0.5,0.8,1.0]          # plane-parallel (AR) fraction of n0
+
+########### loop and field ###########
+field_model='VCA3'              # 'dipole', 'VCA3' or 'user' (Br, Bth, Bph below); one per run
+lat_grid=30.0                   # AR centre, HGS [deg]
 lon_grid=90.0
-tilt_grid=10.0
-diam_grid=[0.1,0.2,0.3,0.4,0.5]
-aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]
-B0_grid=(30.0,5000.0,100)
-depth_frac=[0.25,0.5]
-depth_max=0.9
-twist_grid=[None,0.0]
-max_misalign=30.0
-n_loop=3000
-modes=['fast','alfven','tube','constant']
-rho_ratio=0.5
-B_ratio=1.0
-eta=0.5
-direction='down'
-relation='nup'
+tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
+diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc [R*]
+aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation
+B0_grid=(30.0,5000.0,100)       # [G], fitted; tuple -> log grid
+depth_frac=[0.25,0.5]           # VCA3 source depth / diam
+depth_max=0.9                   # VCA3 depth cap [R*]
+twist_grid=[None,0.0]           # VCA3: None -> 0.1/depth; 0 = potential
+max_misalign=30.0               # VCA3: max median strand-field angle [deg]
+n_loop=3000                     # points along each loop
+def Br(r,th,ph):
+	# Example (field_model='user'): star-centred dipole along the rotation axis. Edit freely; B0 sets the scale.
+	return 2*np.cos(th)/r**3
+def Bth(r,th,ph):
+	return np.sin(th)/r**3
+def Bph(r,th,ph):
+	return 0*r
+trace_ds=2.0e-3                 # 'user': tracing step [R*]
+trace_rmax=5.0                  # 'user': open lines stop here [R*]
+
+########### progenitor and emission ###########
+modes=['fast','alfven','tube','constant']  # fitted modes
+rho_ratio=0.5                   # rho_e/rho_i (kink, sausage)
+B_ratio=1.0                     # B_e/B_i (kink, sausage)
+eta=0.5                         # sausage interpolation factor
+direction='down'                # 'down' (apex -> near footpoint) or 'up'
+relation='nup'                  # 'nup', 'nuB' or 'nuUH'
 harmonics=[1,2]
-obs_nu_start=550.0
-obs_nu_end=1000.0
-obs_t_start=0.0
-obs_t_end=225.0
-beta_obs=-2.48
+
+########### observed ridge and scoring ###########
+obs_nu_start=550.0              # [MHz]
+obs_nu_end=1000.0               # [MHz]
+obs_t_start=0.0                 # [s]
+obs_t_end=225.0                 # [s]
+beta_obs=-2.48                  # t = C + A (nu/nu_ref)^beta
 beta_err=0.26
-nu_ref=812.0
-sigma_floor_s=5.0
-n_nu=91
-score='chi2'
-drift_tol=0.25
-view_lat_deg=0.0
+nu_ref=812.0                    # [MHz]
+sigma_floor_s=5.0               # minimum timing uncertainty [s]
+n_nu=91                         # comparison frequencies
+score='chi2'                    # 'chi2' or 'drift_beta'; <=1 acceptable
+drift_tol=0.25                  # [MHz/s], for 'drift_beta'
+
+########### visibility and outputs ###########
+view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
-beam_deg=None
-cam_view=None
-min_visible_frac=0.5
-best_mode='fast'
-plot_T_extra=[10.0]
-extra_plots=False
-ridge_fwhm_s=6.0
+beam_deg=None                   # None, or beam half-width [deg]: diagnostic only
+cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
+min_visible_frac=0.5            # min unocculted fraction of the emitting segment
+best_mode='fast'                # ranks the plotted models
+plot_T_extra=[10.0]             # also plot the best model at these T [MK]
+extra_plots=False               # True: also the older _profiles and _radial figures
+ridge_fwhm_s=6.0                # synthetic ridge width [s]

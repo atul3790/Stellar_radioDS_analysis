@@ -1,7 +1,7 @@
 """Settings for loop3D_DS_model.py: every setting with its value, and the parameter guide.
 
 Copy this file (e.g. one per star/event) and give the copy as param_file, or on the command line:
-python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the values here. Plain name=value lines, plus the function T_user(h).
+python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the values here. Plain name=value lines, plus the functions T_user(h) and Br, Bth, Bph.
 """
 #################### INPUT PARAMETER GUIDE ####################
 # ---- paths
@@ -25,6 +25,14 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #                           the loop is the dipole field line through both footpoints. B0 = |B| at the footpoints.
 #               'VCA3'   -> two buried VCA3-NLFFF sources under the footpoints filling a semi-elliptical strand.
 #                           B0 = VCA3 source strength.
+#               'user'   -> your field: the functions Br, Bth, Bph below, whose bodies you write. Each takes
+#                           star-centred spherical coordinates r [R*] from the centre (1 = surface), th = colatitude
+#                           from the north (rotation) axis [rad], ph = longitude [rad] (same frame as lat/lon; ph = 0
+#                           faces the observer at view 0,0), as numpy arrays, and returns that B component (any units).
+#                           The loop is the field line traced from the footpoint at (lat, lon) until it returns to the
+#                           surface (closed) or reaches trace_rmax (open). tilt, diam, aspect are not used (the traced
+#                           separation and aspect are reported). B0 = |B| at the footpoint (lat, lon): the field is scaled.
+#                           Unlike dipole/VCA3, the placement changes the loop and hence the drift.
 # lat_deg, lon_deg : HGS latitude/longitude of the AR centre (midpoint of the footpoint baseline) [deg].
 # tilt_deg    : footpoint baseline tilt [deg]; for 'dipole' it orients the moment m.
 #               tilt is the baseline AXIS: angle from the local latitude circle (east-west) toward north,
@@ -36,6 +44,7 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # vca_depth   : VCA3 source depth [R*]; None -> diam/2.
 # vca_twist   : VCA3 twist b [1/R*]; None -> 0.1/depth; 0 -> potential.
 # n_loop      : points along the loop.
+# trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
 # ---- progenitor
 # mode        : 'constant', 'alfven', 'fast', 'tube', 'kink' or 'sausage'.
 # const_speed : speed along the strand for mode 'constant' [Mm/s].
@@ -64,55 +73,82 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               True also saves the older _profiles and _radial/_radial_UH figures.
 # ridge_fwhm_s : width of the synthetic ridge in the dynamic spectrum [s].
 ###############################################################
-basedir='/path/to/working_folder'
-outdir='loop3D_DS_model'
-out_tag='model'
-star_name='AB Dor A'
-Mstar=0.86
-Rstar=0.96
-mu=0.60
-mu_e=1.18
-T_MK=5.0
-T_profile='isothermal'
 import numpy as np
+
+########### paths ###########
+basedir='/path/to/working_folder'
+outdir='loop3D_DS_model'        # inside basedir
+out_tag='model'                 # file-name prefix
+
+########### star ###########
+star_name='AB Dor A'
+Mstar=0.86                      # [Msun]
+Rstar=0.96                      # [Rsun]
+mu=0.60                         # mean mass per particle [m_p]
+mu_e=1.18                       # mean mass per electron [m_p]
+
+########### temperature ###########
+T_MK=5.0                        # [MK], used when T_profile='isothermal'
+T_profile='isothermal'          # 'isothermal' or 'user' (T_user below)
 def T_user(h):
 	# Example: 2 MK at the base rising to 8 MK with a 0.3 R* scale. Edit freely; used only when T_profile='user'.
 	return 2.0+6.0*(1-np.exp(-h/0.3))
-n0=2.0e10
-ppf=1.0
-field_model='VCA3'
-lat_deg=30.0
+
+########### density ###########
+n0=2.0e10                       # TOTAL base n_e [cm^-3]
+ppf=1.0                         # plane-parallel (AR) fraction of n0
+
+########### loop and field ###########
+field_model='VCA3'              # 'dipole', 'VCA3' or 'user' (Br, Bth, Bph below)
+lat_deg=30.0                    # AR centre, HGS [deg]
 lon_deg=90.0
-tilt_deg=10.0
-diam=0.5
-aspect=3.0
-B0=1060.0
-vca_depth=0.25
-vca_twist=0.0
-n_loop=3000
-mode='fast'
-const_speed=2.0
-rho_ratio=0.5
-B_ratio=1.0
-eta=0.5
-direction='down'
-relation='nup'
+tilt_deg=10.0                   # baseline axis from the latitude circle, -90..90 [deg]; near leg chosen automatically
+diam=0.5                        # footpoint separation, arc [R*]
+aspect=3.0                      # loop height / half separation
+B0=1060.0                       # [G]: dipole |B| at footpoints; VCA3 source strength
+vca_depth=0.25                  # VCA3 source depth [R*]; None -> diam/2
+vca_twist=0.0                   # VCA3 twist b [1/R*]; None -> 0.1/depth; 0 = potential
+n_loop=3000                     # points along the loop
+def Br(r,th,ph):
+	# Example (field_model='user'): star-centred dipole along the rotation axis. Edit freely; B0 sets the scale.
+	return 2*np.cos(th)/r**3
+def Bth(r,th,ph):
+	return np.sin(th)/r**3
+def Bph(r,th,ph):
+	return 0*r
+trace_ds=2.0e-3                 # 'user': tracing step [R*]
+trace_rmax=5.0                  # 'user': open lines stop here [R*]
+
+########### progenitor ###########
+mode='fast'                     # 'constant','alfven','fast','tube','kink','sausage'
+const_speed=2.0                 # [Mm/s], mode 'constant' only
+rho_ratio=0.5                   # rho_e/rho_i (kink, sausage)
+B_ratio=1.0                     # B_e/B_i (kink, sausage)
+eta=0.5                         # sausage interpolation factor
+direction='down'                # 'down' (apex -> near footpoint) or 'up' (near footpoint -> apex)
+
+########### emission ###########
+relation='nup'                  # 'nup', 'nuB' or 'nuUH'
 harmonic=1
-nu_start=None
-nu_end=None
-t_start=None
+nu_start=None                   # [MHz]; None -> obs_nu_start
+nu_end=None                     # [MHz]; None -> obs_nu_end
+t_start=None                    # [s]; None -> obs_t_start
+
+########### observed ridge ###########
 show_obs=True
-obs_nu_start=550.0
-obs_nu_end=1000.0
-obs_t_start=0.0
-obs_t_end=225.0
-beta_obs=-2.48
+obs_nu_start=550.0              # [MHz]
+obs_nu_end=1000.0               # [MHz]
+obs_t_start=0.0                 # [s]
+obs_t_end=225.0                 # [s]
+beta_obs=-2.48                  # t = C + A (nu/nu_ref)^beta
 beta_err=0.26
-nu_ref=812.0
-sigma_floor_s=5.0
-view_lat_deg=0.0
+nu_ref=812.0                    # [MHz]
+sigma_floor_s=5.0               # minimum timing uncertainty [s]
+
+########### plotting ###########
+view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
-beam_deg=None
-cam_view=None
-extra_plots=False
-ridge_fwhm_s=6.0
+beam_deg=None                   # None, or beam half-width [deg] for the diagnostic sky panels only
+cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
+extra_plots=False               # True: also the older _profiles and _radial figures
+ridge_fwhm_s=6.0                # synthetic ridge width [s]

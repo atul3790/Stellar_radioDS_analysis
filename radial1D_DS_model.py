@@ -1,7 +1,7 @@
 """1D radial dynamic-spectrum model: radial n_e(h), B(h) and a tilted strand, one progenitor, its tracks.
 
-The corona is the isothermal two-component hydrostatic n_e(h) with a radial |B|(h) ('dipole' or 'multipole',
-core/stellar_atmos.py). The progenitor moves along a strand tilted by theta from the radial direction:
+The corona is the two-component hydrostatic n_e(h) with a radial |B|(h): 'open', 'dipole', 'powerlaw', 'open_closed',
+'multipole' or the user's B_user(h) (core/stellar_atmos.py, B_radial_1D). The progenitor moves along a strand tilted by theta from the radial direction:
 moving ds along the strand covers dh = ds cos(theta), so t = integral R* |dh| / (cos(theta) v), with v a constant
 speed or a local MHD speed. The emitted frequency harmonic x (nu_p | nu_B | nu_UH) gives the track, compared with the
 observed power-law ridge. (Successor of stellar_modDS_with_obs.py, Nov 8 2026.)
@@ -11,14 +11,14 @@ Saves in basedir/outdir: <tag>_DS.png (tracks + synthetic dynamic spectrum), <ta
 Settings: a parameter file (param_file below); defaults and guide in inputs/radial1D_DS_model_inputs.py.
 Requires numpy, scipy, pandas, matplotlib. Importable: radial_path(P,B_model,B0), run_model(P).
 """
-import sys,os,json
+import sys,os,json,re
 from pathlib import Path
 _core=str(Path(__file__).resolve().parent/'core')
 if _core not in sys.path:sys.path.insert(0,_core)
 import numpy as np
 import pandas as pd
 from load_params import load_params
-from stellar_atmos import ne_profile,emitted_frequency,mode_speed,B_radial_1D,temperature,T_setup,T_label
+from stellar_atmos import ne_profile,emitted_frequency,mode_speed,B_radial_1D,B_label,temperature,T_setup,T_label
 from drift_track import path_track,obs_from_settings
 from ds_plots import plot_track_DS,plot_key,plot_path_profiles
 
@@ -51,12 +51,11 @@ def run_model(P):
 	t0=P['t_start'] if P['t_start'] is not None else obs['t_start']
 	tracks=[];paths=[];rows=[];summ={}
 	for bm in P['B_models']:
-		LB=P['L_B_dipole'] if bm=='dipole' else P['L_B_multipole']
-		for B0 in P['B0_list']:
-			B=B_radial_1D(bm,h,B0,LB,P['multipole_coeff']);nu=emitted_frequency(ne,B,P['relation'],P['harmonic'])
+		for B0 in ([None] if bm=='user' else P['B0_list']):  # 'user': B_user(h) as written, B0_list not used
+			B=B_radial_1D(bm,h,B0,P['L_B'],P['alpha'],P['open_closed_ratio'],P['multipole_coeff'],P['B_user']);nu=emitted_frequency(ne,B,P['relation'],P['harmonic'])
 			v=mode_speed(P['mode'],B,ne,Th,const_v=P['const_speed'],**skw)
 			tr=path_track(s,nu,v,ns,nE,t0,P['nu_ref'],extra=dict(h=h,ne=ne,B=B,T=Th))
-			lab='%s B0=%g G (L_B=%g)'%(bm,B0,LB)
+			lab=B_label(bm,P['L_B'],P['alpha'],P['open_closed_ratio'])+('' if B0 is None else ' B0=%g G'%B0)
 			if tr is None:print('Skipping %s: the emitted frequency (%.0f-%.0f MHz) never spans %s-%s MHz.'%(lab,nu.min(),nu.max(),ns,nE));continue
 			tracks.append((lab,tr));paths.append(dict(h=h,s=s,ne=ne,B=B,T=Th,v=v));rows.append(pd.DataFrame(dict(model=lab,t_s=tr['t'],nu_MHz=tr['nu'],s_Mm=tr['s'],h_Rstar=tr['h'],ne_cm3=tr['ne'],B_G=tr['B'],T_MK=tr['T'],v_Mm_s=tr['v'])))
 			summ[lab]=dict(h_start_Rstar=float(tr['h'][0]),h_end_Rstar=float(tr['h'][-1]),duration_s=tr['duration'],mean_drift_MHz_s=tr['mean_drift'],beta=tr['beta'],
@@ -66,7 +65,7 @@ def run_model(P):
 		f"{T_label(TM,Th)} (h={P['h_min']:g}-{P['h_max']:g}), $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}")
 	plot_track_DS(tracks,obs if P['show_obs'] else None,tag+'_DS.png',ttl,P['ridge_fwhm_s'])
 	for (lab,tr),pth in zip(tracks,paths):
-		nm=lab.split(' (')[0].replace(' ','_').replace('=','')
+		nm=re.sub(r'[^\w.]+','_',lab).strip('_')
 		plot_key(pth,tr,obs if P['show_obs'] else None,tag+'_key_%s.png'%nm,ttl+'; '+lab,P['harmonic'],P['relation'],skw,P['mode'])
 		if P['extra_plots']:plot_path_profiles(tr,P['T_MK'],tag+'_profiles_%s.png'%nm,ttl+'; '+lab,skw,Rmm)
 	pd.concat(rows).to_csv(tag+'_tracks.csv',index=False)

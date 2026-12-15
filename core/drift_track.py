@@ -131,7 +131,7 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 			tm=t_obs[0]+np.concatenate([np.zeros((len(B0s),1)),np.cumsum(np.diff(Sg,axis=1)/vm,axis=1)],axis=1)
 		c2=chi(tm);sc=c2 if score=='chi2' else np.array([db(t,nu_grid) for t in tm])
 		j=int(np.argmin(sc));ok=B0s[sc<=1]
-		out[m]=dict(score=float(sc[j]),chi2=float(c2[j]),B0=float(B0s[j]),t=tm[j],edge=bool(m!='constant' and j in (0,len(B0s)-1)),
+		out[m]=dict(score=float(sc[j]),chi2=float(c2[j]),B0=float(B0s[j]),t=tm[j],edge=bool(m!='constant' and len(B0s)>1 and j in (0,len(B0s)-1)),
 			B0_ok=(float(ok.min()),float(ok.max())) if len(ok) else (np.nan,np.nan),
 			v_med=float(np.median(dS[j,-1]/(tm[j,-1]-tm[j,0]) if m=='constant' else mode_speed(m,Bg[j],NEg[j],TG[j],**kw))))
 	out['nu']=nu_grid;out['t_obs']=t_obs;out['sigma']=sig;out['s']=Sg[0];out['ne']=NEg[0];out['B1']=B1g if B1g.ndim==1 else B1g[0];out['T']=TG[0]

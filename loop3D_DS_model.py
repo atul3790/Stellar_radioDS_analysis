@@ -39,7 +39,7 @@ def run_model(P):
 	os.makedirs(P['outdir'],exist_ok=True);tag=os.path.join(P['outdir'],P['out_tag'])
 	star=dict(Mstar=P['Mstar'],Rstar=P['Rstar'],mu=P['mu']);skw=dict(mu=P['mu'],mu_e=P['mu_e'],rho_ratio=P['rho_ratio'],B_ratio=P['B_ratio'],eta=P['eta'])
 	Rstar_Mm=P['Rstar']*695.7;obs=obs_from_settings(P)
-	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']))
+	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'])
 	pa=loop_path(loop,P['direction'],Rstar_Mm)
 	Tf=T_setup(P);Tp=temperature(pa['h'],P['T_MK'],Tf);TM=P['T_MK'] if Tf is None else 'user'
 	ne=ne_profile(pa['h'],P['T_MK'],P['n0'],P['ppf'],**star,T_func=Tf);nu=emitted_frequency(ne,pa['Bmag'],P['relation'],P['harmonic'])
@@ -49,8 +49,12 @@ def run_model(P):
 	t0=P['t_start'] if P['t_start'] is not None else obs['t_start']
 	tr=path_track(pa['s'],nu,v,ns,ne_,t0,P['nu_ref'],extra=dict(h=pa['h'],ne=ne,B=pa['Bmag'],T=Tp,idx=pa['idx']))
 	if tr is None:raise RuntimeError('The emitted frequency along the path never spans %s-%s MHz (path: %.0f-%.0f MHz). Change n0, T, B0, the loop or the band.'%(ns,ne_,nu.min(),nu.max()))
-	fl=P['field_model']+(' (d=%.2f R$_\\star$, b=%g)'%(loop['depth'],loop['b']) if P['field_model']=='VCA3' else ' (dipole depth %.3f R$_\\star$)'%loop['depth'])
-	ttl=(f"{P['star_name']}: {fl}, AR lat {P['lat_deg']:g}, lon {P['lon_deg']:g}, tilt {P['tilt_deg']:g} deg (near leg), sep {P['diam']:g} R$_\\star$, aspect {P['aspect']:g}, $B_0$={P['B0']:g} G\n"
+	if P['field_model']=='user':
+		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {P['lat_deg']:g}, lon {P['lon_deg']:g} ("+(f"closed: sep {loop['diam']:.3g} R$_\\star$, aspect {loop['aspect']:.3g}" if loop['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+f"), $B_0$={P['B0']:g} G at the footpoint"
+	else:
+		fl=P['field_model']+(' (d=%.2f R$_\\star$, b=%g)'%(loop['depth'],loop['b']) if P['field_model']=='VCA3' else ' (dipole depth %.3f R$_\\star$)'%loop['depth'])
+		geo=f"{fl}, AR lat {P['lat_deg']:g}, lon {P['lon_deg']:g}, tilt {P['tilt_deg']:g} deg (near leg), sep {P['diam']:g} R$_\\star$, aspect {P['aspect']:g}, $B_0$={P['B0']:g} G"
+	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(TM,Tp)}, $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}; {P['mode']} progenitor"+(f" ({P['const_speed']:g} Mm/s)" if P['mode']=='constant' else '')+f", {P['direction']}; {P['harmonic']:g}x{P['relation']}")
 	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(loop['h'])-1);ob=observability(loop['xyz'][ii],loop['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg'])
 	tr['seen']=ob['unocculted'];ei=tr['idx'][1:-1].astype(int)  # beaming is only diagnosed (_loop3D.png), not applied

@@ -63,12 +63,12 @@ def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=
 	(a) nu_p, nu_B, nu_UH and the emitted frequency harmonic x relation, with the observed band;
 	(b) n_e (left axis) and |B| (right axis); (c) progenitor speed with V_a, V_fast = sqrt(V_a^2+C_s^2) and C_s; (d) t-nu track over the observed ridge.
 	path: dict h [R*], s [Mm], ne [cm^-3], B [G], T [MK] (array or scalar), v [Mm/s] in the order of motion.
-	tr: track dict from path_track (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath."""
+	tr: track dict from path_track, carrying h (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
 	h,s,ne,B=(np.asarray(path[k],float) for k in ('h','s','ne','B'));T=np.broadcast_to(np.asarray(path['T'],float),h.shape)
 	fp,fB=nu_p(ne),gyro_MHz_G*np.abs(B);fU=np.sqrt(fp**2+fB**2);fe=harmonic*{'nup':fp,'nuB':fB,'nuUH':fU}[relation]
 	va=mode_speed('alfven',B,ne,T,**kw);cs=mode_speed('fast',0*B,ne,T,**kw);oh,os_=np.argsort(h),np.argsort(s)
-	h2s=lambda x:np.interp(x,h[oh],s[oh]);s2h=lambda x:np.interp(x,s[os_],h[os_]);sb=(tr['s'][0],tr['s'][-1])
+	h2s=lambda x:np.interp(x,h[oh],s[oh]);s2h=lambda x:np.interp(x,s[os_],h[os_]);sb=(h2s(tr['h'][0]),h2s(tr['h'][-1]))  # track s starts at 0 (path_track): place the span by height
 	fig,ax=plt.subplots(2,2,figsize=(13,9));a,b,c,d=ax.ravel()
 	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');a.plot(s,fB,'b',lw=2,label=r'$\nu_B$');a.plot(s,fU,'m--',lw=1.6,label=r'$\nu_{\rm UH}=\sqrt{\nu_p^2+\nu_B^2}$')
 	if harmonic!=1 or relation!='nup':a.plot(s,fe,'r',lw=1.2,label=r'emitted: %g$\times\nu_{%s}$'%(harmonic,relation[2:]))
