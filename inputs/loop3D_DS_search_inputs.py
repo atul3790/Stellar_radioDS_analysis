@@ -18,9 +18,11 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # n0_grid     : TOTAL base electron densities [cm^-3] (tuple -> log grid).
 # ppf_grid    : plane-parallel (AR) fractions of n0.
 # ---- loop and field
-# field_model : 'dipole', 'VCA3' or 'user' (see loop3D_DS_model_inputs.py). One per run.
+# field_model : 'dipole', 'VCA3', 'user' or 'open' (see loop3D_DS_model_inputs.py). One per run.
 #               'user': Br, Bth, Bph below (r [R*], colatitude th, longitude ph [rad]); each (lat, lon) is a
 #               footpoint whose field line is traced and fitted on its own; tilt, diam, aspect grids are not used.
+#               'open': an open flux tube (area ~ r^q) centred at each (lat, lon); open_q_grid is scanned;
+#               tilt, diam, aspect grids are not used.
 # lat_grid, lon_grid, tilt_grid : AR centre latitude/longitude and baseline tilt [deg].
 #               tilt is the baseline AXIS: angle from the local latitude circle (east-west) toward north,
 #               within -90..90 deg. The footpoint order is chosen automatically so that the progenitor runs on the
@@ -36,8 +38,14 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
 # n_loop      : points along each loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
+#               'open': trace_rmax is the outer end of the tube [R*].
+# open_diam_Mm: 'open': footpoint diameter of the tube [Mm].
+# open_q_grid : 'open': expansion indices q (area ~ r^q, B ~ r^-q on the axis; 2 = radial).
+# open_strand : 'open': footpoint offset of the path's field line from the axis [Mm]: + toward the observer, - away,
+#               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements).
 # ---- progenitor and emission
-# modes       : progenitor modes to fit: 'fast','alfven','tube','kink','sausage','constant' (best constant speed).
+# modes       : progenitor modes to fit: 'fast','fast_par','alfven','tube','kink','sausage','constant' (best constant speed).
+#               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # rho_ratio, B_ratio, eta : kink/sausage external medium (as in stellar_atmos.mode_speed).
 # direction   : 'down' (apex -> footpoint, positive drift) or 'up' (footpoint -> apex).
 # relation    : 'nup', 'nuB' or 'nuUH'.  harmonics : list of harmonics.
@@ -56,6 +64,8 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               a beam ALONG the motion (angle to the line of sight <= beam_deg) or PERPENDICULAR to it
 #               (|angle - 90| <= beam_deg) reaches the observer, to judge which mode/polarisation could be seen.
 # cam_view    : (lat, lon) [deg] of the camera for the 3D panel of _loop3D.png; None = between observer and AR.
+# field_lines : number of field lines of the chosen field model traced from around the path's footpoint (open tube:
+#               from inside its base circle) for a separate figure _Bfield.png of the field structure; 0 = no figure.
 # min_visible_frac : minimum fraction of the emitting segment not hidden behind the star. all_fits.csv also lists
 #               beam_par_frac and beam_perp_frac (diagnostic, with beam_deg).
 # best_mode   : mode used to pick the best model(s) plotted.
@@ -91,7 +101,7 @@ n0_grid=(1.0e10,1.0e11,11)      # TOTAL base n_e [cm^-3]; tuple -> log grid
 ppf_grid=[0.5,0.8,1.0]          # plane-parallel (AR) fraction of n0
 
 ########### loop and field ###########
-field_model='VCA3'              # 'dipole', 'VCA3' or 'user' (Br, Bth, Bph below); one per run
+field_model='VCA3'              # 'dipole', 'VCA3', 'user' (Br, Bth, Bph below) or 'open' (open_* below); one per run
 lat_grid=30.0                   # AR centre, HGS [deg]
 lon_grid=90.0
 tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
@@ -111,7 +121,10 @@ def Bth(r,th,ph):
 def Bph(r,th,ph):
 	return 0*r
 trace_ds=2.0e-3                 # 'user': tracing step [R*]
-trace_rmax=5.0                  # 'user': open lines stop here [R*]
+trace_rmax=5.0                  # 'user', 'open': open lines stop here [R*]
+open_diam_Mm=50.0               # 'open': footpoint diameter [Mm]
+open_q_grid=[2.0,2.5,3.0,3.5,4.0]  # 'open': area ~ r^q, B ~ r^-q on the axis
+open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis)
 
 ########### progenitor and emission ###########
 modes=['fast','alfven','tube','constant']  # fitted modes
@@ -140,6 +153,7 @@ view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
 beam_deg=None                   # None, or beam half-width [deg]: diagnostic only
 cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
+field_lines=30                  # field lines in the separate _Bfield.png; 0 = none
 min_visible_frac=0.5            # min unocculted fraction of the emitting segment
 best_mode='fast'                # ranks the plotted models
 plot_T_extra=[10.0]             # also plot the best model at these T [MK]

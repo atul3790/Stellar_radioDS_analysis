@@ -1,13 +1,13 @@
 """3D loop dynamic-spectrum model: one loop on the stellar sphere, one progenitor, its frequency-time track.
 
-Builds a magnetic loop at an AR (lat, lon, tilt, footpoint separation, aspect) with a 'dipole' or 'VCA3' field
-(core/loop3d.py), fills it with the isothermal hydrostatic n_e(h) and lets a progenitor run along the strand
+Builds a magnetic loop at an AR (lat, lon, tilt, footpoint separation, aspect) with a 'dipole' or 'VCA3' field, a
+field line of the user's field ('user') or a strand of an open flux tube ('open') (core/loop3d.py), fills it with the isothermal hydrostatic n_e(h) and lets a progenitor run along the strand
 (apex -> footpoint or footpoint -> apex) at a constant speed or a local MHD speed. The emitted frequency
 harmonic x (nu_p | nu_B | nu_UH) along the strand and t = integral ds/v give the track, compared with the
 observed power-law ridge t = C + A (nu/nu_ref)^beta.
 
 Saves in basedir/outdir: <tag>_DS.png (track + synthetic dynamic spectrum), <tag>_loop3D.png (3D and observer
-views), <tag>_profiles.png (h, n_e, |B|, speeds, frequencies along the path), <tag>_radial.png/_radial_UH.png,
+views), <tag>_Bfield.png (field lines of the model, field_lines > 0), <tag>_profiles.png (h, n_e, |B|, speeds, frequencies along the path), <tag>_radial.png/_radial_UH.png,
 <tag>_track.csv and <tag>_summary.json.
 Settings: a parameter file (param_file below); defaults and guide in inputs/loop3D_DS_model_inputs.py.
 Requires numpy, scipy, pandas, matplotlib. Importable: run_model(P) (P: settings dict).
@@ -21,7 +21,7 @@ import pandas as pd
 from load_params import load_params
 from stellar_atmos import ne_profile,emitted_frequency,mode_speed,temperature,T_setup,T_label
 from drift_track import path_track,obs_from_settings
-from loop3d import build_loop,loop_path,observability,plot_loop3d
+from loop3d import build_loop,loop_path,observability,plot_loop3d,plot_field_structure
 from ds_plots import plot_track_DS,plot_key,plot_path_profiles,plot_radial_diagnostics
 import matplotlib.pyplot as plt
 
@@ -39,7 +39,7 @@ def run_model(P):
 	os.makedirs(P['outdir'],exist_ok=True);tag=os.path.join(P['outdir'],P['out_tag'])
 	star=dict(Mstar=P['Mstar'],Rstar=P['Rstar'],mu=P['mu']);skw=dict(mu=P['mu'],mu_e=P['mu_e'],rho_ratio=P['rho_ratio'],B_ratio=P['B_ratio'],eta=P['eta'])
 	Rstar_Mm=P['Rstar']*695.7;obs=obs_from_settings(P)
-	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'])
+	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'],open_diam_Mm=P['open_diam_Mm'],open_q=P['open_q'],open_strand=P['open_strand'],Rstar_Mm=Rstar_Mm)
 	pa=loop_path(loop,P['direction'],Rstar_Mm)
 	Tf=T_setup(P);Tp=temperature(pa['h'],P['T_MK'],Tf);TM=P['T_MK'] if Tf is None else 'user'
 	ne=ne_profile(pa['h'],P['T_MK'],P['n0'],P['ppf'],**star,T_func=Tf);nu=emitted_frequency(ne,pa['Bmag'],P['relation'],P['harmonic'])
@@ -49,7 +49,9 @@ def run_model(P):
 	t0=P['t_start'] if P['t_start'] is not None else obs['t_start']
 	tr=path_track(pa['s'],nu,v,ns,ne_,t0,P['nu_ref'],extra=dict(h=pa['h'],ne=ne,B=pa['Bmag'],T=Tp,idx=pa['idx']))
 	if tr is None:raise RuntimeError('The emitted frequency along the path never spans %s-%s MHz (path: %.0f-%.0f MHz). Change n0, T, B0, the loop or the band.'%(ns,ne_,nu.min(),nu.max()))
-	if P['field_model']=='user':
+	if P['field_model']=='open':
+		geo=f"open tube at lat {P['lat_deg']:g}, lon {P['lon_deg']:g}: foot diam {P['open_diam_Mm']:g} Mm, A $\\propto$ r$^{{{P['open_q']:g}}}$, strand {loop['open_offset_Mm']:.3g} Mm from the axis, to r={P['trace_rmax']:g} R$_\\star$, $B_0$={P['B0']:g} G"
+	elif P['field_model']=='user':
 		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {P['lat_deg']:g}, lon {P['lon_deg']:g} ("+(f"closed: sep {loop['diam']:.3g} R$_\\star$, aspect {loop['aspect']:.3g}" if loop['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+f"), $B_0$={P['B0']:g} G at the footpoint"
 	else:
 		fl=P['field_model']+(' (d=%.2f R$_\\star$, b=%g)'%(loop['depth'],loop['b']) if P['field_model']=='VCA3' else ' (dipole depth %.3f R$_\\star$)'%loop['depth'])
@@ -62,6 +64,7 @@ def run_model(P):
 	if P['beam_deg'] is not None:tr['beam_par'],tr['beam_perp']=ob['par']&tr['seen'],ob['perp']&tr['seen']
 	plot_track_DS([(P['mode'],tr)],obs if P['show_obs'] else None,tag+'_DS.png',ttl,P['ridge_fwhm_s'])
 	plt.close(plot_loop3d(loop,ei,P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_loop3D.png',beam_deg=P['beam_deg'],cam=P['cam_view']))
+	if P['field_lines']:plt.close(plot_field_structure(loop,P['field_lines'],P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_Bfield.png',cam=P['cam_view'],emit_idx=ei))
 	plot_key(dict(h=pa['h'],s=pa['s'],ne=ne,B=pa['Bmag'],T=Tp,v=v),tr,obs if P['show_obs'] else None,tag+'_key.png',ttl,P['harmonic'],P['relation'],skw,P['mode'])
 	if P['extra_plots']:
 		plot_path_profiles(tr,P['T_MK'],tag+'_profiles.png',ttl,skw,Rstar_Mm)

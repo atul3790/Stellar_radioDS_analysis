@@ -92,7 +92,8 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 	speed_kw: mu, mu_e, rho_ratio, B_ratio, eta for stellar_atmos.mode_speed.
 	Returns None if nu_grid is not covered (for any B0), else dict with path info and, per mode,
 	score, chi2, B0, B0_ok (B0 range with score<=1), edge (best B0 on the grid edge), v_med, t (on nu_grid);
-	for relation 'nup' also v_req (speed the observed ridge needs) and B0_crit (fast-mode shock limit); T on nu_grid."""
+	for relation 'nup' also v_req (speed the observed ridge needs) and the fast-mode shock limits B0_crit (v_fast =
+	sqrt(v_A^2+c_s^2)) and B0_crit_par (v_fast = max(v_A, c_s)); T on nu_grid."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
 	t_obs=observed_t(nu_grid,obs);sig=observed_sigma(nu_grid,obs)
 	d_obs=(obs['nu_end']-obs['nu_start'])/(obs['t_end']-obs['t_start'])
@@ -138,5 +139,7 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 	if relation=='nup':  # speed needed by the observed ridge and the fast-mode shock limit
 		v_req=np.gradient(G[0],t_obs);cs=mode_speed('fast',0*G[1],G[1],G[3],**kw)
 		out['v_req']=v_req
-		out['B0_crit']=float(np.min(np.sqrt(v_req**2-cs**2)*1e6*np.sqrt(mu0*kw['mu_e']*mp*G[1]*1e6)*1e4/G[2])) if np.all(v_req>cs) else 0.0
+		k=1e6*np.sqrt(mu0*kw['mu_e']*mp*G[1]*1e6)*1e4/G[2]  # B0 per unit v_A [G s/Mm]
+		out['B0_crit']=float(np.min(np.sqrt(v_req**2-cs**2)*k)) if np.all(v_req>cs) else 0.0  # M_f >= 1 with v_fast = sqrt(v_A^2+c_s^2)
+		out['B0_crit_par']=float(np.min(v_req*k)) if np.all(v_req>=cs) else 0.0  # M_f >= 1 with v_fast = max(v_A, c_s)
 	return out

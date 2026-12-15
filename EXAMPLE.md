@@ -1,6 +1,6 @@
 # Example run: a drifting burst on AB Dor A
 
-This walks through one session with the pipeline. You model an observed burst with a 3D loop, search for the best loop and corona, and compare a 1D radial model. The numbers below are from a real run (2026-12-15). Each step takes seconds on a laptop.
+This walks through one session with the pipeline. You model an observed burst with a 3D loop, search for the best loop and corona, and compare a 1D radial model. The numbers below are from real runs (2026-12-15, open tube 2026-12-16). Each step takes seconds on a laptop.
 
 **The observed burst.** A ridge drifts from 550 to 1000 MHz over 0 → 225 s, which is about +2 MHz/s. It follows t = C + A (ν/812 MHz)^β with β = −2.48 ± 0.26. The star is AB Dor A (M★ = 0.86 M☉, R★ = 0.96 R☉). These values are already the defaults in `inputs/`, so you only need to set where the outputs go.
 
@@ -54,9 +54,17 @@ The grey band marks the segment that emits in the observed band.
 
 ![key figure](docs/example/3D_model_key.png)
 
-`model_loop3D.png` shows where this happens on the star. On the left is a 3D view with the emitting segment in red and the direction of motion. On the right is the observer's sky plane. The tilt only sets the baseline axis: the code picks the footpoint order so that the progenitor runs on the leg nearer the observer, here a baseline angle of 190°.
+`model_loop3D_3Dview.png` shows where this happens on the star. The loop is coloured by |B|, the emitting segment is magenta, and the thin black arrow beside the field line gives the progenitor's motion. The tilt only sets the baseline axis: the code picks the footpoint order so that the progenitor runs on the leg nearer the observer, here a baseline angle of 190°.
 
-![loop](docs/example/3D_model_loop3D.png)
+![3D view](docs/example/3D_model_3Dview.png)
+
+`model_loop3D.png` is the same loop on the observer's sky plane, cropped around the emitting segment.
+
+![sky plane](docs/example/3D_model_loop3D.png)
+
+`model_Bfield.png` draws the field model itself, with 30 field lines (`field_lines`) traced around the footpoint and the progenitor's strand in magenta.
+
+![field structure](docs/example/3D_model_Bfield.png)
 
 `model_DS.png` shows the track with its power-law fit, and the synthetic dynamic spectrum.
 
@@ -65,7 +73,40 @@ The grey band marks the segment that emits in the observed band.
 Optional settings to try in the same parameter file:
 - `beam_deg=60` colours the sky view by whether a beam along, or perpendicular to, the motion reaches the observer. This is a diagnostic only.
 - `field_model='dipole'` uses a buried-dipole loop instead.
+- `field_model='open'` uses an open flux tube (section 2b).
+- `mode='fast_par'` uses the fast speed along B, max(V_a, C_s), for a source tied to the field.
 - `field_model='user'` uses your own `Br`, `Bth`, `Bph` functions; the loop is then the field line traced from (lat, lon).
+
+## 2b. An open flux tube
+
+`my_runs/ABDor_open_model.py` puts the progenitor on the axis of an open tube that diverges strongly with height, B = B0 r⁻⁷ on the axis:
+
+```python
+basedir='/path/to/my_runs'
+outdir='ABDor_open_model'
+field_model='open'
+open_q=7.0          # area ~ r^7, B ~ r^-7 on the axis
+B0=1176             # [G] on the axis at the surface
+n0=2.5e10
+```
+
+The template supplies the rest: a footpoint 50 Mm across at lat 30°, lon 90° (`open_diam_Mm`), the axis strand (`open_strand=0`), the tube out to 5 R★ (`trace_rmax`), 5 MK and a fast-mode progenitor moving down.
+
+```bash
+python loop3D_DS_model.py /path/to/my_runs/ABDor_open_model.py
+```
+
+| quantity | value |
+|---|---|
+| duration, mean drift, β | 220 s, 2.04 MHz/s, −2.47 |
+| emitting heights | h = 0.76 → 0.28 R★ (550 → 1000 MHz) |
+| emitting path, \|B\| on it | 321 Mm, 22–206 G |
+
+![open tube, 3D view](docs/example/open_model_3Dview.png)
+
+![open tube field](docs/example/open_model_Bfield.png)
+
+This model fits as well as the closed loop: a 3D search with `field_model='open'` and `open_q_grid=[7.0]` gives χ² = 0.088 at B0 ≈ 1176 G (5 MK, n0 2.5e10). Since the axis strand of an open tube is the 1D `powerlaw` model with L_B = 1 and α = q, `radial1D_DS_search.py` with `B_models=['powerlaw']` finds the same fit.
 
 ## 3. Search for the best loop and corona
 
@@ -98,11 +139,11 @@ The search runs 66,000 combinations in about 9 s:
 | tube | 0.53 | 441 G | n0 1.3e10 |
 | constant | 7.3 | — | (1.8 Mm/s) |
 
-A score ≤ 1 is acceptable. The fast-mode shock check gives B0_crit ≈ 896 G: the fast-mode Mach number exceeds 1 over the whole band only if B0 is below that. The best-fit B0 of 1061 G is above it, so at the best fit the source is not a shock everywhere along the band.
+A score ≤ 1 is acceptable. The fast-mode shock check gives B0_crit ≈ 896 G: the fast-mode Mach number exceeds 1 over the whole band only if B0 is below that. The best-fit B0 of 1061 G is above it, so at the best fit the source is not a shock everywhere along the band. With the fast speed along B, max(V_a, C_s), the limit B0_crit,|| is nearly the same (≈ 901 G). `best_speeds_mach.png` shows both.
 
 Outputs are in `ABDor_3D_search/`:
 - `all_fits.csv` (every combination), `best_per_mode.csv`, `shock_check.csv`;
-- the `best_*` figures and JSON, and `best_T10_*` for the best model at 10 MK (`plot_T_extra`). That model needs aspect 6, B0 ≈ 3.9 kG and a 67° misalignment, so the hot corona is disfavoured.
+- the `best_*` figures (`_DS`, `_key`, `_loop3D`, `_loop3D_3Dview`, `_Bfield`, `_speeds_mach`) and JSON, and `best_T10_*` for the best model at 10 MK (`plot_T_extra`). That model needs aspect 6, B0 ≈ 3.9 kG and a 67° misalignment, so the hot corona is disfavoured.
 
 ## 4. Compare a 1D radial model
 

@@ -12,13 +12,18 @@ The main products of every model and of the best models of every search:
   - (c) the progenitor speed with V_a, V_fast = √(V_a² + C_s²) and C_s;
   - (d) the drift track over the observed ridge.
 - **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum.
-- **`_loop3D.png`** (3D only): the loop in 3D and on the observer's sky plane.
+- **`_loop3D_3Dview.png`** and **`_loop3D.png`** (3D only): the loop in 3D, and on the observer's sky plane.
+- **`_Bfield.png`** (3D only): the chosen field model drawn with many field lines (`field_lines`), with the progenitor's strand.
+- **`_speeds_mach.png`** (searches, ν_p): the speed the observed ridge needs against the MHD speeds, and the fast-mode Mach number.
+
+All figures share one style (`core/plot_style.py`): paper-size fonts, no grids, few ticks, legends kept clear of the data.
 
 There are two geometries:
 
 - **3D loop**: a loop on the stellar sphere (star-centred axes: z along the rotation axis, x toward lon 0; lat/lon as in Heliographic Stonyhurst) at an active region given by lat, lon, tilt, footpoint separation and aspect. The field model is one of:
   - **`dipole`**: a buried point dipole, B = k/r³ (2 cos θ r̂ + sin θ θ̂). The moment m lies along the footpoint baseline, so the tilt orients m. The depth is solved so that the dipole field line through both footpoints has the requested aspect. The loop *is* that field line, with zero misalignment. B0 = |B| at the footpoints.
   - **`VCA3`**: two buried VCA3-NLFFF sources (Aschwanden 2019) of opposite sign under the footpoints, filling a prescribed semi-elliptical strand. The strand-to-field misalignment is reported. B0 = source strength.
+  - **`open`**: an open flux tube, cylindrically symmetric with a circular cross-section, its axis radial at (lat, lon). On the axis B = B0 r^−q, and the cross-section grows as r^q so that the flux B·A is constant (`open_q`; q = 2 is radial). The field is B_z = B0 z^−q, B_ρ = (q/2) B0 ρ z^(−q−1), which is divergence-free; its field lines are ρ ∝ z^(q/2). Set the footpoint diameter `open_diam_Mm` [Mm] and the strand the progenitor follows, `open_strand`: either an offset [Mm] from the axis (+ toward the observer; the strand bends toward the observer) or a footpoint (lat, lon) inside the circle. The tube ends at `trace_rmax`. B0 = |B| on the axis at the surface. The axis strand equals the 1D `powerlaw` model with L_B = 1 and α = q. For a large q the tube is wide high up, so the thin-tube picture holds only near the base.
   - **`user`**: your own field, given as the functions `Br(r,th,ph)`, `Bth(r,th,ph)` and `Bph(r,th,ph)` in the parameter file. Their coordinates are star-centred spherical: r in R★ from the centre, th the colatitude from the rotation axis, ph the longitude in the lat/lon frame, angles in radians. The loop is the field line traced (RK4) from the footpoint at (lat, lon) until it returns to the surface (closed) or reaches `trace_rmax` (open). B0 = |B| at that footpoint, so the field is scaled. tilt, separation and aspect are not used: the traced separation and aspect are reported. Because the line depends on where it starts, the 3D search fits each (lat, lon) on its own.
 - **1D radial**: radial profiles n_e(h) and |B|(h), r = 1 + h, q = 1 + h/L_B, with `B_models`:
 
@@ -108,13 +113,13 @@ Grid settings in the searches can be written three ways:
 **(1) `loop3D_DS_model.py`**
 
 - Builds the loop for the chosen field model and fills it with n_e(h(s)).
-- Runs a progenitor down (apex → footpoint, positive drift) or up. The progenitor is `constant` or one of `alfven`, `fast`, `tube`, `kink`, `sausage`.
+- Runs a progenitor down (apex → footpoint, positive drift) or up. The progenitor is `constant` or one of `alfven`, `fast`, `fast_par`, `tube`, `kink`, `sausage`. `fast` = √(V_a² + C_s²), the fast speed across B; `fast_par` = max(V_a, C_s), the fast speed along B, for a source tied to the field.
 - Integrates t = ∫ ds/v from `nu_start` to `nu_end`.
 - Outputs:
   - `_DS.png`: track over the observed β band, plus a synthetic dynamic spectrum that contains only the parts of the track the observer receives;
-  - `_loop3D.png`:
-    - left, a 3D view from a camera between the observer and the AR (`cam_view` to override): the loop coloured by |B|, parts behind the star faint and dashed, the emitting segment in red, the direction of motion, the observer's limb and the direction to the observer;
-    - right, the observer's sky plane (+longitude right, north up): emitting parts visible (red) or behind the star (dashed), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (red) or misses (grey);
+  - `_loop3D_3Dview.png`: a 3D view from a camera between the observer and the AR (`cam_view` to override). The loop is coloured by |B| (jet_r), parts behind the star are faint and dashed, the emitting segment is magenta, and a thin black arrow beside the field line shows the progenitor's motion. The observer's limb and the direction to the observer are drawn. For an open tube its edge field lines are drawn too;
+  - `_loop3D.png`: the observer's sky plane (+longitude right, north up), cropped around the emitting segment: the loop (green) visible or behind the star (dashed), the emitting segment (magenta), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (magenta) or misses (grey);
+  - `_Bfield.png` (with `field_lines` > 0): the field model with that many field lines traced around the path's footpoint, coloured by |B|, in 3D and on the sky plane;
   - `_key.png` (see the top of this file);
   - with `extra_plots=True` also `_profiles.png` (h, n_e, |B|, T, speeds and frequencies vs s) and `_radial(_UH).png` (vs h);
   - `_track.csv`;
@@ -123,20 +128,20 @@ Grid settings in the searches can be written three ways:
 
 **(2) `loop3D_DS_search.py`**
 
-- For every geometry (footpoint separation, aspect, plus VCA3 depth and twist) and corona (T, n0, ppf, harmonic), it fits the emitting path to the observed ridge.
+- For every geometry (footpoint separation, aspect, plus VCA3 depth and twist; for `open`, each q in `open_q_grid`) and corona (T, n0, ppf, harmonic), it fits the emitting path to the observed ridge.
 - B0 is scanned for every mode. For `constant`, it fits the best speed analytically.
 - Score: `chi2` = mean((t_model − t_obs)/σ)² over the band, or `drift_beta` (below). A score ≤ 1 is acceptable.
 - For `nup` it also reports:
   - the speed the observed ridge needs, v_req(ν);
-  - the fast-mode shock limit B0_crit (M_f > 1 over the band needs B0 < B0_crit).
+  - the fast-mode shock limits: M_f ≥ 1 over the whole band needs B0 ≤ B0_crit (with V_fast) or B0 ≤ B0_crit,|| (with V_fast,|| = max(V_a, C_s)).
 - Filters:
   - VCA3 loops: rejected if misaligned by more than `max_misalign`;
   - all placements: rejected if less than `min_visible_frac` of the emitting segment is visible (not behind the star). `all_fits.csv` also lists `beam_par_frac` and `beam_perp_frac` (diagnostic, with `beam_deg`), `los_med_deg` and `beam_angle_med_deg`.
-- For `dipole` and `VCA3`, lat, lon and tilt do not change the track (the corona is spherically symmetric). They decide only what the observer receives: occultation and the beaming diagnostic. For `user` fields the traced line changes with (lat, lon), so each placement is fitted on its own; `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
+- For `dipole`, `VCA3` and `open`, lat, lon and tilt do not change the track (tilt is not used for `open`) (the corona is spherically symmetric). They decide only what the observer receives: occultation and the beaming diagnostic. For `user` fields the traced line changes with (lat, lon), so each placement is fitted on its own; `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
 - **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
 - Outputs:
   - `all_fits.csv`, `best_per_mode.csv`, `shock_check.csv`;
-  - `_DS`, `_key`, `_loop3D` and `_speeds_mach` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
+  - `_DS`, `_key`, `_loop3D`, `_loop3D_3Dview`, `_Bfield` and `_speeds_mach` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
 
 **(3a) `radial1D_DS_model.py`**
 
@@ -157,9 +162,10 @@ Grid settings in the searches can be written three ways:
 | Module | Functions |
 |---|---|
 | `stellar_atmos.py` | `T_setup`, `T_label`, `temperature`, `hydrostatic_A`, `ne_profile` (isothermal or T(h)), `nu_p`, `nu_B`, `emitted_frequency`, `mode_speed`, `B_radial_1D` (open, dipole, powerlaw, open_closed, multipole, user), `B_label`, `B_MODELS_1D` |
-| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `user_field` (spherical components → Cartesian), `trace_field_line` (RK4 field-line tracing), `near_leg_tilt`, `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `plot_loop3d` |
+| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `user_field` (spherical components → Cartesian), `trace_field_line` (RK4 field-line tracing), `open_tube` (open flux tube and its strand), `near_leg_tilt`, `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `trace_lines`, `field_seeds`, `plot_field_structure`, `plot_loop3d`, and plot helpers `box3d`, `arrow3d`, `observer_arrow`, `sky_limits` |
 | `drift_track.py` | `grid`, `obs_from_settings`, `observed_t`, `observed_sigma`, `fit_powerlaw`, `path_track` (full-resolution track along any path), `fit_path_grid` (vectorised B0 fit of one path for all modes) |
 | `ds_plots.py` | `plot_track_DS`, `plot_key`, `plot_path_profiles`, `plot_speeds_mach`, `plot_radial_diagnostics` |
+| `plot_style.py` | `FS` (font sizes), `fonts` (decorator), `finish` (ticks, grids, legends, layout) |
 | `load_params.py` | `load_params` (as in Dynamic_structure_tracking, but it also keeps functions defined in the parameter file, such as `T_user`, `B_user`, `Br`) |
 
 ## Example
@@ -195,13 +201,19 @@ The pipeline was built from earlier, unreleased scripts (October–November 2026
   - The traced axis-dipole line lies on r = sin²θ/sin²θ₀ to 3e-7.
   - The 1D formulas and the `open_closed` normalisation are checked directly.
   - The earlier results are unchanged.
+- **Open flux tube (2026-12-16).**
+  - div B vanishes to 5e-9; on the axis B = B0 r^−q; the flux B·A is constant along the tube.
+  - q = 2 gives radial field lines; an offset strand bends toward the observer; a (lat, lon) strand equals the same offset.
+  - The axis strand reproduces the 1D `powerlaw` model (L_B = 1, α = q) for q = 2 and 3 to about 1e-6.
+  - AB Dor A, q = 7, fast mode: the 3D search and the 1D search agree (χ² 0.088 at B0 ≈ 1176 G, 5 MK, n0 2.5e10).
 
 ## Notes and limitations
 
-- **lat, lon and tilt do not change the drift for `dipole` and `VCA3`.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
+- **lat, lon and tilt do not change the drift for `dipole`, `VCA3` and `open`.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
 - **Temperature.** With `T_profile='user'`, the searches run the single T(h) you supply. To scan temperatures, either run several parameter files or use `'isothermal'` with `T_grid`.
 - **What B0 means depends on the model.**
   - 3D `dipole`: |B| at the footpoints.
+  - 3D `open`: |B| on the tube axis at the surface.
   - 3D `VCA3`: the source strength.
   - 3D `user`: |B| at the starting footpoint (lat, lon); the user field is scaled to it.
   - 1D: |B| at h = 0 (`open_closed`: the total K1 + K2); 1D `user`: not used.
@@ -210,10 +222,10 @@ The pipeline was built from earlier, unreleased scripts (October–November 2026
 
 ## Status and open items
 
-Current state (2026-12-15):
+Current state (2026-12-16):
 
-- 3D loops (dipole, VCA3, or a field line traced through a user field B(r, θ, φ)) and 1D radial strands (open, dipole, power-law, open + closed, multipole or user B(h)).
-- Isothermal or user T(h) corona, six progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
+- 3D loops (dipole, VCA3, an open flux tube with B ∝ r^−q, or a field line traced through a user field B(r, θ, φ)) and 1D radial strands (open, dipole, power-law, open + closed, multipole or user B(h)).
+- Isothermal or user T(h) corona, seven progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
 - Occultation by the star is applied; beaming (along or perpendicular to the motion) is a diagnostic only.
 
 Open items, not yet in the model:

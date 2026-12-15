@@ -24,6 +24,7 @@ from drift_track import grid,obs_from_settings,fit_path_grid,path_track
 from ds_plots import plot_track_DS,plot_key,plot_speeds_mach,plot_path_profiles,plot_radial_diagnostics
 from radial1D_DS_model import radial_path
 import matplotlib.pyplot as plt
+from plot_style import fonts,finish
 
 #################### INPUT ##################################################
 # param_file: Python file of settings (name=value lines). The default,
@@ -66,13 +67,19 @@ def run_search(P):
 		r=dict(B_model=spec[0],L_B=spec[1],alpha=spec[2],open_closed_ratio=spec[3],T_MK=T,n0=n0,ppf=ppf,harm=harm,cos_theta=cth,theta_deg=float(np.degrees(np.arccos(cth))),covers_band=f is not None)
 		if f is not None:
 			r.update(path_Mm=f['path_Mm'],h_start=float(np.interp(f['s'][0],s,h)),h_end=float(np.interp(f['s'][-1],s,h)))
-			if 'v_req' in f:r.update(vreq_med=np.median(f['v_req']),B0_crit_shock=f['B0_crit'])
+			if 'v_req' in f:r.update(vreq_med=np.median(f['v_req']),B0_crit_shock=f['B0_crit'],B0_crit_shock_par=f['B0_crit_par'])
 			for m in P['modes']:
 				q=f[m];r.update({m+'_score':q['score'],m+'_chi2':q['chi2'],m+'_B0':q['B0'],m+'_B0_lo':q['B0_ok'][0],m+'_B0_hi':q['B0_ok'][1],m+'_vmed':q['v_med'],m+'_B0_at_edge':q['edge']})
 		rows.append(r)
 	df=pd.DataFrame(rows)
 	if P['best_mode']+'_score' in df:df=df.sort_values(P['best_mode']+'_score',na_position='last').reset_index(drop=True)
 	df.to_csv(os.path.join(P['outdir'],'all_fits.csv'),index=False);return df
+
+@fonts
+def _plot_score(bc,m,P):
+	"""Best score of mode m versus cos(theta); saves best_score_vs_cos_theta.png in P['outdir']."""
+	fig,ax=plt.subplots(figsize=(7.5,4.8));ax.plot(bc.cos_theta,bc[m+'_score'],'o-');ax.set_xlabel(r'$\cos\theta$');ax.set_ylabel('best %s score (%s)'%(m,P['score']))
+	ax.set_yscale('log');ax.grid(alpha=0.25);ax.set_title('Best score versus strand tilt');finish(fig);fig.savefig(os.path.join(P['outdir'],'best_score_vs_cos_theta.png'),dpi=120);plt.close(fig)
 
 def plot_pick(P,row,tag,title_prefix=''):
 	"""Recompute one model on the full height grid, plot it and save its JSON. Returns the summary dict."""
@@ -103,10 +110,9 @@ def summarize(df,P):
 	if not len(ok):print('No model crosses the band.');return {}
 	bp=pd.DataFrame([dict(ok.loc[ok[x+'_score'].idxmin()],mode=x) for x in P['modes']]);bp.to_csv(os.path.join(P['outdir'],'best_per_mode.csv'),index=False)
 	bc=ok.loc[ok.groupby('cos_theta')[m+'_score'].idxmin()].sort_values('cos_theta');bc.to_csv(os.path.join(P['outdir'],'best_per_cos_theta.csv'),index=False)
-	cols=[c for c in ['B_model','L_B','alpha','open_closed_ratio','T_MK','n0','ppf','harm','cos_theta',m+'_score',m+'_chi2',m+'_B0',m+'_B0_lo',m+'_B0_hi',m+'_vmed','B0_crit_shock'] if c in ok]
+	cols=[c for c in ['B_model','L_B','alpha','open_closed_ratio','T_MK','n0','ppf','harm','cos_theta',m+'_score',m+'_chi2',m+'_B0',m+'_B0_lo',m+'_B0_hi',m+'_vmed','B0_crit_shock','B0_crit_shock_par'] if c in ok]
 	print('Best per mode:');print(bp[['mode']+cols].to_string(index=False));print('Best %s model per cos(theta):'%m);print(bc[cols].to_string(index=False))
-	fig,ax=plt.subplots(figsize=(7.5,4.8));ax.plot(bc.cos_theta,bc[m+'_score'],'o-');ax.set_xlabel(r'$\cos\theta$');ax.set_ylabel('best %s score (%s)'%(m,P['score']))
-	ax.set_yscale('log');ax.grid(alpha=0.25);ax.set_title('Best score versus strand tilt');fig.tight_layout();fig.savefig(os.path.join(P['outdir'],'best_score_vs_cos_theta.png'),dpi=120);plt.close(fig)
+	_plot_score(bc,m,P)
 	picks={'best_%02d'%(i+1):(r,'Rank %d: '%(i+1)) for i,(_,r) in enumerate(ok.sort_values(m+'_score').head(P['n_best_plots']).iterrows())}
 	if P['plot_best_per_cos_theta']:picks.update({'best_costheta_%.2f'%r.cos_theta:(r,'Best for cos theta=%.2f: '%r.cos_theta) for _,r in bc.iterrows()})
 	return picks

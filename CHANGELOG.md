@@ -2,6 +2,14 @@
 
 Living project: the newest changes are at the top. Dates are YYYY-MM-DD.
 
+## 2026-12-16
+- 3D `field_model='open'`: an open flux tube, cylindrically symmetric with a circular cross-section, axis radial at (lat, lon); B = B0 r^−q on the axis and area ∝ r^q (B·A constant, div B = 0). Settings `open_diam_Mm`, `open_q` (search: `open_q_grid`), `open_strand` (offset from the axis toward the observer [Mm], or a footpoint (lat, lon) inside the circle). The axis strand equals the 1D `powerlaw` model with L_B = 1, α = q.
+- New progenitor mode `fast_par` = max(V_a, C_s), the fast speed along B for a field-tied source (`fast` = √(V_a² + C_s²) is kept). The searches report both shock limits, `B0_crit_shock` and `B0_crit_shock_par`; `_speeds_mach.png` shows both.
+- New figure `_Bfield.png` (`field_lines`): the field model drawn with many field lines, with the progenitor's strand.
+- The 3D view is now its own figure, `_loop3D_3Dview.png` (legend below the box); `_loop3D.png` keeps the sky panel(s), cropped around the emitting segment. |B| in jet_r, emitting segment magenta, loop green on the sky plane, 3D arrows with cone heads, a thin progenitor-motion arrow that follows the field line beside it.
+- All figures share one style (`core/plot_style.py`): the paper-size fonts of the SGRE figures (labels 18, ticks 15, titles 16, legends 13), no grids, ~5 ticks per axis, more white space, no repeated y labels along a row, legends in 2 columns and kept clear of the data. Diagnostic notes (e.g. the B0_crit definition) are grey text above the panels.
+- Worked example: an open-tube section and the new figures.
+
 ## 2026-12-15
 - 3D `field_model='user'`: user functions `Br`, `Bth`, `Bph` of (r, colatitude, longitude). The loop is the field line traced from the footpoint at (lat, lon), closed or open to `trace_rmax`, scaled so that |B| = B0 there. In the 3D search each placement is fitted separately for this model.
 - 1D field models `open` (r⁻²), `powerlaw` (q^−α), `open_closed` (K1 r⁻² + K2 q^−α, K1/K2 = `open_closed_ratio` at h = 0) and `user` (`def B_user(h)`), besides `dipole` and `multipole`. Settings: one `L_B` (replaces `L_B_dipole`, `L_B_multipole`), `alpha`, `open_closed_ratio`; searches scan `alpha_grid`, `open_closed_ratio_grid`.

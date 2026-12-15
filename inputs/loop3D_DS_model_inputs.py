@@ -33,6 +33,14 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #                           surface (closed) or reaches trace_rmax (open). tilt, diam, aspect are not used (the traced
 #                           separation and aspect are reported). B0 = |B| at the footpoint (lat, lon): the field is scaled.
 #                           Unlike dipole/VCA3, the placement changes the loop and hence the drift.
+#               'open'   -> open flux tube, cylindrically symmetric with a circular cross-section, its axis radial
+#                           through the footpoint centre (lat, lon). With z = distance along the axis from the stellar
+#                           centre and rho = distance from the axis [R*]: B_z = B0 z^-q, B_rho = (q/2) B0 rho z^(-q-1)
+#                           (div B = 0), so the cross-section area grows as z^q and B x area is constant
+#                           (q = 2: radial expansion, a cone from the stellar centre; q > 2: super-radial). Field lines:
+#                           rho = c z^(q/2). On the axis B = B0 r^-q, as the 1D 'powerlaw' with L_B = 1 and alpha = q.
+#                           The path follows one field line (open_strand) up to trace_rmax. tilt, diam, aspect are not
+#                           used. B0 = |B| on the axis at the surface.
 # lat_deg, lon_deg : HGS latitude/longitude of the AR centre (midpoint of the footpoint baseline) [deg].
 # tilt_deg    : footpoint baseline tilt [deg]; for 'dipole' it orients the moment m.
 #               tilt is the baseline AXIS: angle from the local latitude circle (east-west) toward north,
@@ -45,8 +53,16 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # vca_twist   : VCA3 twist b [1/R*]; None -> 0.1/depth; 0 -> potential.
 # n_loop      : points along the loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
+#               'open': trace_rmax is the outer end of the tube [R*].
+# open_diam_Mm: 'open': footpoint diameter of the tube [Mm] (arc on the surface).
+# open_q      : 'open': expansion index q (area ~ r^q, B ~ r^-q on the axis); > 0.
+# open_strand : 'open': the field line the progenitor follows, either
+#               a number = its footpoint offset from the axis [Mm]: + toward the observer (for q > 2 the line then
+#                          bends toward the observer), - away from it, 0 = the axis; or
+#               (lat, lon) = its footpoint [deg], which must lie inside the footpoint circle; the line is traced outward.
 # ---- progenitor
-# mode        : 'constant', 'alfven', 'fast', 'tube', 'kink' or 'sausage'.
+# mode        : 'constant', 'alfven', 'fast', 'fast_par', 'tube', 'kink' or 'sausage'.
+#               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # const_speed : speed along the strand for mode 'constant' [Mm/s].
 # rho_ratio, B_ratio, eta : rho_e/rho_i, B_e/B_i (kink, sausage) and the sausage interpolation factor.
 # direction   : 'down' (apex -> footpoint: n_e rises, positive drift) or 'up' (footpoint -> apex).
@@ -67,6 +83,8 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               a beam ALONG the motion (angle to the line of sight <= beam_deg) or PERPENDICULAR to it
 #               (|angle - 90| <= beam_deg) reaches the observer, to judge which mode/polarisation could be seen.
 # cam_view    : (lat, lon) [deg] of the camera for the 3D panel of _loop3D.png; None = between observer and AR.
+# field_lines : number of field lines of the chosen field model traced from around the path's footpoint (open tube:
+#               from inside its base circle) for a separate figure _Bfield.png of the field structure; 0 = no figure.
 #               (Parts of the track behind the star are left out of the synthetic dynamic spectrum.)
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS and _loop3D.
@@ -99,13 +117,13 @@ n0=2.0e10                       # TOTAL base n_e [cm^-3]
 ppf=1.0                         # plane-parallel (AR) fraction of n0
 
 ########### loop and field ###########
-field_model='VCA3'              # 'dipole', 'VCA3' or 'user' (Br, Bth, Bph below)
+field_model='VCA3'              # 'dipole', 'VCA3', 'user' (Br, Bth, Bph below) or 'open' (open_* below)
 lat_deg=30.0                    # AR centre, HGS [deg]
 lon_deg=90.0
 tilt_deg=10.0                   # baseline axis from the latitude circle, -90..90 [deg]; near leg chosen automatically
 diam=0.5                        # footpoint separation, arc [R*]
 aspect=3.0                      # loop height / half separation
-B0=1060.0                       # [G]: dipole |B| at footpoints; VCA3 source strength
+B0=1060.0                       # [G]: dipole |B| at footpoints; VCA3 source strength; open: |B| on the axis at the surface
 vca_depth=0.25                  # VCA3 source depth [R*]; None -> diam/2
 vca_twist=0.0                   # VCA3 twist b [1/R*]; None -> 0.1/depth; 0 = potential
 n_loop=3000                     # points along the loop
@@ -117,10 +135,13 @@ def Bth(r,th,ph):
 def Bph(r,th,ph):
 	return 0*r
 trace_ds=2.0e-3                 # 'user': tracing step [R*]
-trace_rmax=5.0                  # 'user': open lines stop here [R*]
+trace_rmax=5.0                  # 'user', 'open': open lines stop here [R*]
+open_diam_Mm=50.0               # 'open': footpoint diameter [Mm]
+open_q=2.0                      # 'open': area ~ r^q, B ~ r^-q on the axis (2 = radial)
+open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis), or (lat, lon) [deg]
 
 ########### progenitor ###########
-mode='fast'                     # 'constant','alfven','fast','tube','kink','sausage'
+mode='fast'                     # 'constant','alfven','fast','fast_par','tube','kink','sausage'
 const_speed=2.0                 # [Mm/s], mode 'constant' only
 rho_ratio=0.5                   # rho_e/rho_i (kink, sausage)
 B_ratio=1.0                     # B_e/B_i (kink, sausage)
@@ -150,5 +171,6 @@ view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
 beam_deg=None                   # None, or beam half-width [deg] for the diagnostic sky panels only
 cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
+field_lines=30                  # field lines in the separate _Bfield.png; 0 = none
 extra_plots=False               # True: also the older _profiles and _radial figures
 ridge_fwhm_s=6.0                # synthetic ridge width [s]

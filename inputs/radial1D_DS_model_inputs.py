@@ -36,7 +36,8 @@ Settings left out of a copy keep the values here. Plain name=value lines, plus t
 # ---- geometry and progenitor
 # cos_theta   : cos of the angle between the strand and the radial direction: a progenitor moving ds along the
 #               strand climbs/descends dh = ds cos(theta) (0 < cos_theta <= 1). It sets the path length, not v.
-# mode        : 'constant','alfven','fast','tube','kink','sausage';  const_speed : speed along the strand [Mm/s].
+# mode        : 'constant','alfven','fast','fast_par','tube','kink','sausage';  const_speed : speed along the strand [Mm/s].
+#               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # rho_ratio, B_ratio, eta : rho_e/rho_i, B_e/B_i (kink, sausage), sausage interpolation factor.
 # direction   : 'down' (toward the surface: n_e rises, positive drift) or 'up'.
 # ---- emission
@@ -93,7 +94,7 @@ dh=2.0e-4
 
 ########### geometry and progenitor ###########
 cos_theta=0.34                  # strand tilt from radial: dh = ds cos(theta)
-mode='fast'                     # 'constant','alfven','fast','tube','kink','sausage'
+mode='fast'                     # 'constant','alfven','fast','fast_par','tube','kink','sausage'
 const_speed=2.0                 # [Mm/s], mode 'constant' only
 rho_ratio=0.5                   # rho_e/rho_i (kink, sausage)
 B_ratio=1.0                     # B_e/B_i (kink, sausage)

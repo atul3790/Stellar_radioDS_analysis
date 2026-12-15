@@ -35,7 +35,8 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # h_min, h_max, dh : radial height grid [R*].
 # ---- geometry and progenitor
 # cos_theta_grid : cos of the strand tilt from the radial direction (dh = ds cos(theta)); sets the path length, not v.
-# modes       : progenitor modes fitted: 'fast','alfven','tube','kink','sausage','constant' (best constant speed).
+# modes       : progenitor modes fitted: 'fast','fast_par','alfven','tube','kink','sausage','constant' (best constant speed).
+#               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # rho_ratio, B_ratio, eta : kink/sausage external medium.
 # direction   : 'down' or 'up'.
 # ---- emission
@@ -94,7 +95,7 @@ dh=2.0e-4
 
 ########### geometry and progenitor ###########
 cos_theta_grid=[0.1,0.2,0.3,0.5,0.7,0.9,1.0]  # strand tilt from radial: dh = ds cos(theta)
-modes=['fast']                  # fitted: 'fast','alfven','tube','kink','sausage','constant'
+modes=['fast']                  # fitted: 'fast','fast_par','alfven','tube','kink','sausage','constant'
 rho_ratio=0.30                  # rho_e/rho_i (kink, sausage)
 B_ratio=1.0                     # B_e/B_i (kink, sausage)
 eta=0.5                         # sausage interpolation factor

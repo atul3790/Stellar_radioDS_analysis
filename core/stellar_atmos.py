@@ -7,7 +7,8 @@
 	             n_e = n0 T(0)/T(h) { f_pp exp[-int_0^h A dh'] + (1-f_pp) exp[-int_0^h A/(1+h')^2 dh'] }
 	             (reduces to the isothermal form for constant T).
 * Radio frequencies: nu_p = 8.98e-3 sqrt(n_e) MHz, nu_B = 2.799249 B MHz, nu_UH = sqrt(nu_p^2+nu_B^2).
-* Progenitor speeds [Mm/s]: constant, alfven, fast, tube, kink, sausage (as in stellar_modDS_with_obs.py).
+* Progenitor speeds [Mm/s]: constant, alfven, fast, fast_par, tube, kink, sausage (as in stellar_modDS_with_obs.py).
+  fast = sqrt(v_A^2 + c_s^2) (fast speed across B); fast_par = max(v_A, c_s) (fast speed along B, for a field-tied source).
 * 1D radial |B|(h), r = 1+h, q = 1+h/L_B: 'open' r^-2, 'dipole' q^-3, 'powerlaw' q^-alpha, 'open_closed' K1 r^-2 + K2 q^-alpha,
   'multipole' sum_l c_l q^-(l+2), or 'user' B_user(h).
 
@@ -18,7 +19,7 @@ import numpy as np
 
 G=6.67430e-11; mp=1.67262192369e-27; kb=1.380649e-23; mu0=4e-7*np.pi
 Msun=1.98847e30; Rsun=6.957e8; gyro_MHz_G=2.799249; nup_coeff=8.98e-3; gamma_ad=5.0/3.0
-MODES=('constant','alfven','fast','tube','kink','sausage')
+MODES=('constant','alfven','fast','fast_par','tube','kink','sausage')
 
 def hydrostatic_A(T_MK,Mstar=0.86,Rstar=0.96,mu=0.60):
 	"""Dimensionless gravity parameter A = mu m_p G M*/(k_B T R*). Mstar [Msun], Rstar [Rsun]."""
@@ -80,6 +81,7 @@ def mode_speed(mode,B,ne,T_MK,mu=0.60,mu_e=1.18,const_v=None,rho_ratio=0.5,B_rat
 	cs=np.sqrt(gamma_ad*kb*np.asarray(T_MK,dtype=float)*1e6/(mu*mp))/1e6
 	if mode=='alfven':return va
 	if mode=='fast':return np.sqrt(va**2+cs**2)
+	if mode=='fast_par':return np.maximum(va,cs)
 	if mode=='tube':return va*cs/np.sqrt(va**2+cs**2)
 	vae=va*B_ratio/np.sqrt(rho_ratio)
 	if mode=='kink':return np.sqrt((va**2+rho_ratio*vae**2)/(1+rho_ratio))
