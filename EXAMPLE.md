@@ -54,13 +54,13 @@ The grey band marks the segment that emits in the observed band.
 
 ![key figure](docs/example/3D_model_key.png)
 
-`model_loop3D_3Dview.png` shows where this happens on the star. The loop is coloured by |B|, the emitting segment is magenta, and the thin black arrow beside the field line gives the progenitor's motion. The tilt only sets the baseline axis: the code picks the footpoint order so that the progenitor runs on the leg nearer the observer, here a baseline angle of 190°.
+`model_emiss-reg_3D.png` shows where this happens on the star. The loop is coloured by |B|, the emitting segment is magenta, and the thin black arrow beside the field line gives the progenitor's motion. The tilt only sets the baseline axis: the code picks the footpoint order so that the progenitor runs on the leg nearer the observer, here a baseline angle of 190°.
 
-![3D view](docs/example/3D_model_3Dview.png)
+![emission region, 3D](docs/example/3D_model_emiss-reg_3D.png)
 
-`model_loop3D.png` is the same loop on the observer's sky plane, cropped around the emitting segment.
+`model_emiss-reg_2Dproj.png` is the same loop projected on the observer's sky plane, cropped around the emitting segment.
 
-![sky plane](docs/example/3D_model_loop3D.png)
+![emission region, sky plane](docs/example/3D_model_emiss-reg_2Dproj.png)
 
 `model_Bfield.png` draws the field model itself, with 30 field lines (`field_lines`) traced around the footpoint and the progenitor's strand in magenta.
 
@@ -102,7 +102,7 @@ python loop3D_DS_model.py /path/to/my_runs/ABDor_open_model.py
 | emitting heights | h = 0.76 → 0.28 R★ (550 → 1000 MHz) |
 | emitting path, \|B\| on it | 321 Mm, 22–206 G |
 
-![open tube, 3D view](docs/example/open_model_3Dview.png)
+![open tube, emission region in 3D](docs/example/open_model_emiss-reg_3D.png)
 
 ![open tube field](docs/example/open_model_Bfield.png)
 
@@ -143,7 +143,7 @@ A score ≤ 1 is acceptable. The fast-mode shock check gives B0_crit ≈ 896 G: 
 
 Outputs are in `ABDor_3D_search/`:
 - `all_fits.csv` (every combination), `best_per_mode.csv`, `shock_check.csv`;
-- the `best_*` figures (`_DS`, `_key`, `_loop3D`, `_loop3D_3Dview`, `_Bfield`, `_speeds_mach`) and JSON, and `best_T10_*` for the best model at 10 MK (`plot_T_extra`). That model needs aspect 6, B0 ≈ 3.9 kG and a 67° misalignment, so the hot corona is disfavoured.
+- the `best_*` figures (`_DS`, `_key`, `_Bfield`, `_speeds_mach`) and JSON, the emission-region figures `likely_emiss-reg_3D.png` and `likely_emiss-reg_2Dproj.png`, and `best_T10_*` (`likely_T10_*`) for the best model at 10 MK (`plot_T_extra`). That model needs aspect 6, B0 ≈ 3.9 kG and a 67° misalignment, so the hot corona is disfavoured.
 
 ## 4. Compare a 1D radial model
 

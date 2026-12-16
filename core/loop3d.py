@@ -32,7 +32,7 @@ visibility, observability, plot_loop3d.
 import os,textwrap
 import numpy as np
 import matplotlib.pyplot as plt
-from plot_style import fonts,FS,finish
+from plot_style import fonts,FS,FS3,finish
 
 def ar_basis(lat_deg,lon_deg,tilt_deg):
 	"""Unit vectors: c (AR centre, radial), d (baseline direction), e_lon, e_lat."""
@@ -306,9 +306,9 @@ figure; saves it if savepath."""
 	lc(G[~gh],4,colors='0.4',lw=0.4);lc(S[~sh],4,colors=cm(norm(Bm[~sh])),lw=1.1);lc(Sx[~xh],5,colors='m',lw=2.5)
 	o,_,e1,e2=ar_basis(view_lat_deg,view_lon_deg,0.0);ext=max(1.15,max(np.linalg.norm(Y,axis=1).max() for Y in Ls+[X]))
 	tip=observer_arrow(a,o,max(0.8,0.3*ext));a.view_init(elev=cam[0],azim=cam[1]);box3d(a,np.concatenate(Ls+[X,np.r_[np.eye(3),-np.eye(3)],tip[None]]))
-	a.set_xlabel('x (R$_\\star$)',fontsize=14,labelpad=8);a.set_ylabel('y (R$_\\star$)',fontsize=14,labelpad=8);a.set_zlabel('z (R$_\\star$)',fontsize=14,labelpad=8);a.tick_params(labelsize=11)
+	a.set_xlabel('x (R$_\\star$)',fontsize=FS3['label'],labelpad=12);a.set_ylabel('y (R$_\\star$)',fontsize=FS3['label'],labelpad=12);a.set_zlabel('z (R$_\\star$)',fontsize=FS3['label'],labelpad=10);a.tick_params(labelsize=FS3['tick'])
 	a.set_title('%s field: %d field lines; magenta = progenitor strand\n(camera lat %.0f$^\\circ$, lon %.0f$^\\circ$; dashed = behind the star)'%(loop['field_model'],len(Ls),*cam),fontsize=14)
-	fig.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.6,pad=0.1,label='|B| (G)')
+	cb=fig.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.6,pad=0.1);cb.set_label('|B| (G)',fontsize=FS3['cbar']);cb.ax.tick_params(labelsize=FS3['cbar'])
 	b=fig.add_subplot(1,2,2);t=np.linspace(0,2*np.pi,300);b.fill(np.cos(t),np.sin(t),color='orange',alpha=0.25);b.plot(np.cos(t),np.sin(t),'k',lw=0.8)
 	for Y,c_,w in [(Y,'0.3',0.7) for Y in Ls]+[(X,'m',2.0)]:
 		vis=visibility(Y,view_lat_deg,view_lon_deg)[0];px,py=Y@e1,Y@e2
@@ -351,15 +351,15 @@ def observability(xyz,motion,view_lat_deg=0.0,view_lon_deg=0.0,beam_deg=None):
 	return dict(unocculted=vis,par=par,perp=perp,los_deg=los,beam_angle_deg=ang)
 
 @fonts
-def plot_loop3d(loop,emit_idx=None,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,grid_step=15,beam_deg=None,cam=None):
-	"""Two figures. 3D view (saved as <savepath stem>_3Dview.png, legend below the box) from the camera direction cam = (lat, lon) [deg]; None places it between the observer and the AR,
+def plot_loop3d(loop,emit_idx=None,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,grid_step=15,beam_deg=None,cam=None,savepath_3d=None):
+	"""Two figures. 3D view of the emission region (saved as savepath_3d, default <savepath stem>_3D.png; legend below the box) from the camera direction cam = (lat, lon) [deg]; None places it between the observer and the AR,
 	20 deg higher and at least 40 deg in longitude from the observer, so both the loop and the observer arrow show. Loop coloured by |B|; parts behind the star for this camera are faint and dashed, the emitting segment
 	is outlined in magenta, the blue arrow points to the observer and the black arrow gives the direction of motion.
 	Sky figure (savepath): the sky plane seen by the observer (+longitude right, north up; cropped by sky_limits around the emitting segment
 and footpoints, a closed loop whole): solid = visible, dashed = behind the star,
 	open circles = hidden footpoints. With beam_deg, two sky panels colour the emitting segment by whether a beam
 	along the motion (b) or perpendicular to it (c) reaches the observer (magenta) or misses (grey).
-	emit_idx: loop indices of the emitting segment. Returns the sky figure (and the 3D figure too if savepath is None)."""
+	emit_idx: loop indices of the emitting segment. Returns the sky figure (and the 3D figure too if neither path is given)."""
 	from mpl_toolkits.mplot3d.art3d import Line3DCollection
 	from matplotlib.lines import Line2D
 	X=loop['xyz'];Bm=loop['Bmag'];F=loop['feet'];E=np.asarray([] if emit_idx is None else emit_idx,int)
@@ -400,13 +400,14 @@ and footpoints, a closed loop whole): solid = visible, dashed = behind the star,
 	P=P+0.04*ext*n  # progenitor motion: a thin curve beside the field line, following it, with a cone head along the local field
 	a.plot(*P.T,color='k',lw=1.5,zorder=11);hl=0.12*min(sl[i1]-sl[i0],0.5)+0.03*ext;arrow3d(a,P[-1]-hl*T[i1],hl*T[i1],'k',z=11,head=1.0,radius=0.3)
 	a.view_init(elev=ce,azim=ca);box3d(a,np.concatenate([X,F,np.r_[np.eye(3),-np.eye(3)],tip[None]]+([] if loop.get('tube') is None else [loop['tube'].reshape(-1,3)])))
-	a.set_xlabel('x (R$_\\star$)',fontsize=FS['label'],labelpad=14);a.set_ylabel('y (R$_\\star$)',fontsize=FS['label'],labelpad=14);a.set_zlabel('z (R$_\\star$)',fontsize=FS['label'],labelpad=12);a.tick_params(labelsize=FS['tick'])
+	a.set_xlabel('x (R$_\\star$)',fontsize=FS3['label'],labelpad=14);a.set_ylabel('y (R$_\\star$)',fontsize=FS3['label'],labelpad=14);a.set_zlabel('z (R$_\\star$)',fontsize=FS3['label'],labelpad=12);a.tick_params(labelsize=FS3['tick'])
 	a.set_title('3D view (camera lat %.0f$^\\circ$, lon %.0f$^\\circ$); faint dashed = behind the star'%(ce,ca),fontsize=FS['title'])
-	a.legend(handles=[Line2D([],[],c='m',lw=6,alpha=0.55,label='emitting segment'),Line2D([],[],c='k',lw=2,label='progenitor motion'),Line2D([],[],c='b',ls='--',label="observer's limb"),
-		Line2D([],[],ls='',marker='o',c='k',label='footpoint (open: hidden)')]+([Line2D([],[],c='0.35',lw=0.8,label='open tube edge field lines')] if TB is not None else [])+([Line2D([],[],ls='',marker='x',c='k',label='buried dipole')] if loop['dipole_pos'] is not None else []),loc='upper center',bbox_to_anchor=(0.5,-0.08),ncol=2,fontsize=FS['legend'])  # legend below the 3D box
-	fig3.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.55,pad=0.08,label='|B| (G)')
+	hd=[Line2D([],[],c='m',lw=6,alpha=0.55,label='emitting segment'),Line2D([],[],c='k',lw=2,label='progenitor motion'),Line2D([],[],c='b',ls='--',label="observer's limb"),
+		Line2D([],[],ls='',marker='o',c='k',label='footpoint (open: hidden)')]+([Line2D([],[],c='0.35',lw=0.8,label='open tube edge field lines')] if TB is not None else [])+([Line2D([],[],ls='',marker='x',c='k',label='buried dipole')] if loop['dipole_pos'] is not None else [])
+	a.legend(handles=hd,loc='upper center',bbox_to_anchor=(0.5,-0.08),ncol=2,fontsize=FS['legend']+2)  # legend below the 3D box
+	cb=fig3.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.55,pad=0.08);cb.set_label('|B| (G)',fontsize=FS3['cbar']);cb.ax.tick_params(labelsize=FS3['cbar'])
 	fig3.suptitle(wrap(title,85));finish(fig3)
-	if savepath:fig3.savefig(os.path.splitext(savepath)[0]+'_3Dview.png',dpi=130);plt.close(fig3)
+	if savepath or savepath_3d:fig3.savefig(savepath_3d or os.path.splitext(savepath)[0]+'_3D.png',dpi=130,bbox_inches='tight',pad_inches=0.3);plt.close(fig3)
 	fig=plt.figure(figsize=(9,8.4) if beam_deg is None else (15,8.0))
 	o,_,e1,e2=ar_basis(view_lat_deg,view_lon_deg,0.0)  # sky axes: e_lon (right), e_lat (north)
 	ob=observability(X,loop['tangent'],view_lat_deg,view_lon_deg,beam_deg);vis=ob['unocculted'];px,py=X@e1,X@e2;nan=lambda k,y:np.where(k,y,np.nan)
@@ -430,5 +431,5 @@ and footpoints, a closed loop whole): solid = visible, dashed = behind the star,
 		b.set_aspect('equal');b.set_xlim(*xl);b.set_ylim(*yl);b.legend(loc='upper center',bbox_to_anchor=(0.5,-0.2),ncol=2,borderaxespad=0)  # legend below the panel
 		b.set_xlabel('sky-plane x (R$_\\star$)');b.set_ylabel('sky-plane y (R$_\\star$)');b.set_title(ttl2)
 	fig.suptitle(wrap(title,85 if beam_deg is None else 140));finish(fig)
-	if savepath:fig.savefig(savepath,dpi=130);return fig
-	return fig,fig3
+	if savepath:fig.savefig(savepath,dpi=130)
+	return fig if (savepath or savepath_3d) else (fig,fig3)

@@ -1,6 +1,6 @@
 """Common figure fonts of the pipeline (the paper-size fonts of the SGRE figures): axis labels 18, ticks 15,
 panel titles 16, legends 13, figure title 14 (the long run descriptions), in-plot notes 12.
-Importable: FS (sizes), FONT_RC (matplotlib rc settings), fonts (decorator applying FONT_RC to a plotting function),
+Importable: FS (sizes), FS3 (3D-panel sizes), FONT_RC (matplotlib rc settings), fonts (decorator applying FONT_RC to a plotting function),
 finish(fig) (fewer ticks on linear axes, roomy layout)."""
 import functools
 import numpy as np
@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
 FS=dict(label=18,tick=15,title=16,legend=13,sup=14,annot=12)
+FS3=dict(label=16,tick=15,cbar=16)  # 3D panels: axis labels, tick labels, colorbar ticks and label
 FONT_RC={'axes.labelsize':FS['label'],'xtick.labelsize':FS['tick'],'ytick.labelsize':FS['tick'],'axes.titlesize':FS['title'],
 	'legend.fontsize':FS['legend'],'legend.title_fontsize':FS['legend'],'figure.titlesize':FS['sup'],'font.size':FS['annot']}
 

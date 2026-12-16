@@ -12,7 +12,7 @@ The main products of every model and of the best models of every search:
   - (c) the progenitor speed with V_a, V_fast = √(V_a² + C_s²) and C_s;
   - (d) the drift track over the observed ridge.
 - **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum.
-- **`_loop3D_3Dview.png`** and **`_loop3D.png`** (3D only): the loop in 3D, and on the observer's sky plane.
+- **`_emiss-reg_3D.png`** and **`_emiss-reg_2Dproj.png`** (3D only): the emission region, the loop with its emitting segment, in 3D and projected on the observer's sky plane. In the 3D search these are named `likely_*`, since the search covers only the placements you give.
 - **`_Bfield.png`** (3D only): the chosen field model drawn with many field lines (`field_lines`), with the progenitor's strand.
 - **`_speeds_mach.png`** (searches, ν_p): the speed the observed ridge needs against the MHD speeds, and the fast-mode Mach number.
 
@@ -117,8 +117,8 @@ Grid settings in the searches can be written three ways:
 - Integrates t = ∫ ds/v from `nu_start` to `nu_end`.
 - Outputs:
   - `_DS.png`: track over the observed β band, plus a synthetic dynamic spectrum that contains only the parts of the track the observer receives;
-  - `_loop3D_3Dview.png`: a 3D view from a camera between the observer and the AR (`cam_view` to override). The loop is coloured by |B| (jet_r), parts behind the star are faint and dashed, the emitting segment is magenta, and a thin black arrow beside the field line shows the progenitor's motion. The observer's limb and the direction to the observer are drawn. For an open tube its edge field lines are drawn too;
-  - `_loop3D.png`: the observer's sky plane (+longitude right, north up), cropped around the emitting segment: the loop (green) visible or behind the star (dashed), the emitting segment (magenta), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (magenta) or misses (grey);
+  - `_emiss-reg_3D.png`: a 3D view from a camera between the observer and the AR (`cam_view` to override). The loop is coloured by |B| (jet_r), parts behind the star are faint and dashed, the emitting segment is magenta, and a thin black arrow beside the field line shows the progenitor's motion. The observer's limb and the direction to the observer are drawn. For an open tube its edge field lines are drawn too;
+  - `_emiss-reg_2Dproj.png`: the observer's sky plane (+longitude right, north up), cropped around the emitting segment: the loop (green) visible or behind the star (dashed), the emitting segment (magenta), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (magenta) or misses (grey);
   - `_Bfield.png` (with `field_lines` > 0): the field model with that many field lines traced around the path's footpoint, coloured by |B|, in 3D and on the sky plane;
   - `_key.png` (see the top of this file);
   - with `extra_plots=True` also `_profiles.png` (h, n_e, |B|, T, speeds and frequencies vs s) and `_radial(_UH).png` (vs h);
@@ -141,7 +141,7 @@ Grid settings in the searches can be written three ways:
 - **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
 - Outputs:
   - `all_fits.csv`, `best_per_mode.csv`, `shock_check.csv`;
-  - `_DS`, `_key`, `_loop3D`, `_loop3D_3Dview`, `_Bfield` and `_speeds_mach` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
+  - `best_*` `_DS`, `_key`, `_Bfield` and `_speeds_mach`, and `likely_*` `_emiss-reg_3D` and `_emiss-reg_2Dproj` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
 
 **(3a) `radial1D_DS_model.py`**
 

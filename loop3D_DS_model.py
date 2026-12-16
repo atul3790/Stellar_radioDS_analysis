@@ -6,7 +6,7 @@ field line of the user's field ('user') or a strand of an open flux tube ('open'
 harmonic x (nu_p | nu_B | nu_UH) along the strand and t = integral ds/v give the track, compared with the
 observed power-law ridge t = C + A (nu/nu_ref)^beta.
 
-Saves in basedir/outdir: <tag>_DS.png (track + synthetic dynamic spectrum), <tag>_loop3D.png (3D and observer
+Saves in basedir/outdir: <tag>_DS.png (track + synthetic dynamic spectrum), <tag>_emiss-reg_3D.png and <tag>_emiss-reg_2Dproj.png (emission region in 3D, and on the observer
 views), <tag>_Bfield.png (field lines of the model, field_lines > 0), <tag>_profiles.png (h, n_e, |B|, speeds, frequencies along the path), <tag>_radial.png/_radial_UH.png,
 <tag>_track.csv and <tag>_summary.json.
 Settings: a parameter file (param_file below); defaults and guide in inputs/loop3D_DS_model_inputs.py.
@@ -59,11 +59,11 @@ def run_model(P):
 	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(TM,Tp)}, $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}; {P['mode']} progenitor"+(f" ({P['const_speed']:g} Mm/s)" if P['mode']=='constant' else '')+f", {P['direction']}; {P['harmonic']:g}x{P['relation']}")
 	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(loop['h'])-1);ob=observability(loop['xyz'][ii],loop['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg'])
-	tr['seen']=ob['unocculted'];ei=tr['idx'][1:-1].astype(int)  # beaming is only diagnosed (_loop3D.png), not applied
+	tr['seen']=ob['unocculted'];ei=tr['idx'][1:-1].astype(int)  # beaming is only diagnosed (_emiss-reg_2Dproj.png), not applied
 	if not tr['seen'].any():print('WARNING: the emitting segment is entirely behind the star; the synthetic DS is empty.')
 	if P['beam_deg'] is not None:tr['beam_par'],tr['beam_perp']=ob['par']&tr['seen'],ob['perp']&tr['seen']
 	plot_track_DS([(P['mode'],tr)],obs if P['show_obs'] else None,tag+'_DS.png',ttl,P['ridge_fwhm_s'])
-	plt.close(plot_loop3d(loop,ei,P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_loop3D.png',beam_deg=P['beam_deg'],cam=P['cam_view']))
+	plt.close(plot_loop3d(loop,ei,P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_emiss-reg_2Dproj.png',beam_deg=P['beam_deg'],cam=P['cam_view'],savepath_3d=tag+'_emiss-reg_3D.png'))
 	if P['field_lines']:plt.close(plot_field_structure(loop,P['field_lines'],P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_Bfield.png',cam=P['cam_view'],emit_idx=ei))
 	plot_key(dict(h=pa['h'],s=pa['s'],ne=ne,B=pa['Bmag'],T=Tp,v=v),tr,obs if P['show_obs'] else None,tag+'_key.png',ttl,P['harmonic'],P['relation'],skw,P['mode'])
 	if P['extra_plots']:

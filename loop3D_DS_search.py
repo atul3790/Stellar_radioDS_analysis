@@ -11,7 +11,7 @@ For relation 'nup' it also gives the speed the observed ridge needs, v_req(nu), 
 (M_f = v_req/v_fast > 1 over the band needs B0 < B0_crit; B0_crit_par for v_fast = max(v_A, c_s) along B).
 
 Saves in basedir/outdir: all_fits.csv (every combination), best_per_mode.csv, shock_check.csv (per T), and for the
-best model(s): <pick>_DS.png, _loop3D.png, _speeds_mach.png ('nup'), _profiles.png, _radial.png, _radial_UH.png,
+best model(s): <pick>_DS.png, likely<...>_emiss-reg_3D.png and _emiss-reg_2Dproj.png, _speeds_mach.png ('nup'), _profiles.png, _radial.png, _radial_UH.png,
 _Bfield.png (field_lines > 0), _model.json and _arrays.npz. The plotted track is recomputed on the full-resolution path.
 Settings: a parameter file (param_file below); defaults and guide in inputs/loop3D_DS_search_inputs.py.
 Requires numpy, scipy, pandas, matplotlib. Importable: run_search(P), plot_pick(P,row,tag).
@@ -128,9 +128,9 @@ def plot_pick(P,row,tag):
 		geo=f"{fl}; sep {row['diam']:g} R$_\\star$ ({np.degrees(row['diam']):.0f}$^\\circ$), aspect {row['aspect']:g}, misalign {row['misalign_med']:.0f}$^\\circ$; AR lat {row['lat']:g} lon {row['lon']:g} tilt {row['tilt']:g} (near leg)"
 	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(T,Tp)}, $n_{{e,0}}$={row['n0']:.2e} cm$^{{-3}}$, AR fraction {row['ppf']:g}, {row['harm']:g}x{P['relation']}; {mode} B$_0$={B0:.0f} G, {P['score']}={row[mode+'_score']:.3f}")
-	o=os.path.join(P['outdir'],tag)
+	o=os.path.join(P['outdir'],tag);ol=os.path.join(P['outdir'],tag.replace('best','likely',1))  # emission-region figures: 'likely', the search covers only the given placements
 	plot_track_DS([(mode+' (B0=%.0f G)'%B0 if mode!='constant' else 'constant %.2f Mm/s'%cv,tr)],C['obs'],o+'_DS.png',ttl,P['ridge_fwhm_s'])
-	plt.close(plot_loop3d(L,tr['idx'][1:-1].astype(int),P['view_lat_deg'],P['view_lon_deg'],ttl,o+'_loop3D.png',beam_deg=P['beam_deg'],cam=P['cam_view']))
+	plt.close(plot_loop3d(L,tr['idx'][1:-1].astype(int),P['view_lat_deg'],P['view_lon_deg'],ttl,ol+'_emiss-reg_2Dproj.png',beam_deg=P['beam_deg'],cam=P['cam_view'],savepath_3d=ol+'_emiss-reg_3D.png'))
 	if P['field_lines']:plt.close(plot_field_structure(L,P['field_lines'],P['view_lat_deg'],P['view_lon_deg'],ttl,o+'_Bfield.png',cam=P['cam_view'],emit_idx=tr['idx'][1:-1].astype(int)))
 	if 'v_req' in f:plot_speeds_mach(f,mode if mode!='constant' else 'fast',Tp,o+'_speeds_mach.png',C['skw'])
 	plot_key(dict(h=pa['h'],s=pa['s'],ne=ne,B=pa['Bmag'],T=Tp,v=v),tr,C['obs'],o+'_key.png',ttl,row['harm'],P['relation'],C['skw'],mode)
