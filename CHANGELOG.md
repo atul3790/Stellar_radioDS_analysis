@@ -8,7 +8,19 @@ Living project: the newest changes are at the top. Dates are YYYY-MM-DD.
 - New figure `_Bfield.png` (`field_lines`): the field model drawn with many field lines, with the progenitor's strand.
 - The old `_loop3D.png` is split into `_emiss-reg_3D.png` (the 3D view, legend below the box) and `_emiss-reg_2Dproj.png` (the sky panel(s), cropped around the emitting segment). The 3D search names them `likely_emiss-reg_*`, since it covers only the given placements. 3D panels: axis labels 16, ticks 15, colourbar 16. |B| in jet_r, emitting segment magenta, loop green on the sky plane, 3D arrows with cone heads, a thin progenitor-motion arrow that follows the field line beside it.
 - All figures share one style (`core/plot_style.py`): the paper-size fonts of the SGRE figures (labels 18, ticks 15, titles 16, legends 13), no grids, ~5 ticks per axis, more white space, no repeated y labels along a row, legends in 2 columns and kept clear of the data. Diagnostic notes (e.g. the B0_crit definition) are grey text above the panels.
+- `_DS.png` synthetic spectrum in grey scale (arbitrary units); observed drift orange dashed in both panels (one legend entry with β on the left; ±σ_t orange dotted on the right); track legend on two lines.
+- 1D model: with several B models or B0 values, each gets a subfolder with its own `_DS`, `_key` and `_profiles`; the combined `_DS`, `_tracks.csv` and `_summary.json` stay in `outdir`.
+- Searches: `best_per_mode.csv` renamed `best_per_progen-mode.csv`.
+- Docs: VCA3 geometry sketch (`docs/vca3_geometry.png`) and a README section linking `diam`, `depth_frac`, `twist`, `aspect` to d, b, N_twist of Aschwanden (2019).
+- Searches: `n_proc` runs the grid scan in parallel (multiprocessing Pool; default 1 = serial).
+- 3D search: `field_model` may be a list; one subfolder per model, combined tables in `outdir`.
+- Searches: `all_fits.csv` is replaced by `relevant_fits.csv` (best `relevant_frac` of the band-covering fits, one row per grid point × mode, ranked by score) and `irrelevant_fits.csv` (the rest).
+- Searches: `best_mode=None` (new default) plots the best fits of any progenitor mode; a mode name restricts the plots to it.
+- 1D search: several `B_models` -> one subfolder per model, combined tables in `outdir`.
 - Worked example: an open-tube section and the new figures.
+- 3D search in two layers. Layer 1 (emission): one row per fit (`fit_id`) × mode in `relevant_fits.csv` / `irrelevant_fits.csv`, without placement columns (except `user`), since the fit does not depend on lat, lon or tilt. Layer 2 (observability): each band-covering fit at every placement in `relevant_obs[_<pattern>].csv` / `irrelevant_obs[_<pattern>].csv` (`obs_seg_frac`, `seen`, `fit_rank`, angles). A NOTE warns that lat/lon/tilt affect only occultation (and beaming) and that a rigid turn about the line of sight is degenerate.
+- Beaming is now a layer-2 choice: `beam_direction` = None (occultation only), `'par'`, `'perp'` or `'both'` (two separate studies in `outdir/par/` and `outdir/perp/`, identical to separate runs); `beam_deg` (default 60) is its half-width. It replaces `beam_filter`. `min_obs_seg_frac` replaces `min_visible_frac`; `obs_seg_frac` replaces `visible_frac`, `beam_par_frac`, `beam_perp_frac`. The sky figure shows one panel per chosen pattern. 3D model: same `beam_direction`; `_summary.json` gives `emitting_obs_seg_frac[_par|_perp]`.
+- Picks: best-ranked fit that is seen at one placement at least and (VCA3) within `max_misalign`; figures use its placement with the largest `obs_seg_frac`. Picks are plotted in parallel (`n_proc`).
 
 ## 2026-12-15
 - 3D `field_model='user'`: user functions `Br`, `Bth`, `Bph` of (r, colatitude, longitude). The loop is the field line traced from the footpoint at (lat, lon), closed or open to `trace_rmax`, scaled so that |B| = B0 there. In the 3D search each placement is fitted separately for this model.

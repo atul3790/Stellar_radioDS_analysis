@@ -18,7 +18,9 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # n0_grid     : TOTAL base electron densities [cm^-3] (tuple -> log grid).
 # ppf_grid    : plane-parallel (AR) fractions of n0.
 # ---- loop and field
-# field_model : 'dipole', 'VCA3', 'user' or 'open' (see loop3D_DS_model_inputs.py). One per run.
+# field_model : 'dipole', 'VCA3', 'user' or 'open' (see loop3D_DS_model_inputs.py), or a list of them, e.g. ['open','VCA3']:
+#               each model is searched with its own grids into outdir/<field_model>/; outdir gets the combined
+#               relevant_fits.csv and best_per_progen-mode.csv.
 #               'user': Br, Bth, Bph below (r [R*], colatitude th, longitude ph [rad]); each (lat, lon) is a
 #               footpoint whose field line is traced and fitted on its own; tilt, diam, aspect grids are not used.
 #               'open': an open flux tube (area ~ r^q) centred at each (lat, lon); open_q_grid is scanned;
@@ -29,12 +31,13 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               loop leg NEARER the observer: 'down' falls toward the near footpoint, 'up' rises from it to the top.
 #               NOTE: the corona is spherically symmetric, so the drift, B along the loop and the misalignment do NOT
 #               depend on lat/lon/tilt. They enter only through what the observer receives from the emitting
-#               segment: occultation by the star (min_visible_frac); beaming is only a diagnostic (beam_deg).
-# diam_grid   : footpoint separation, great-circle arc length [R*] (AR-sized: <= ~0.5).
-# aspect_grid : loop height / half footpoint separation.
+#               segment: occultation by the star and, with beam_direction, beaming (layer 2, min_obs_seg_frac).
+# diam_grid   : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (AR-sized: <= ~0.5).
+#               Geometry sketch: docs/vca3_geometry.png (README, 'VCA3 geometry').
+# aspect_grid : strand shape: semi-ellipse of half-width a = sin(diam/2) and height aspect*a above the chord midpoint.
 # B0_grid     : field strengths [G] scanned in every fit (tuple -> log grid).
-# depth_frac  : VCA3 source depth as a fraction of diam (capped at depth_max) [VCA3 only].
-# twist_grid  : VCA3 twist: None -> 0.1/depth, 0.0 -> potential [VCA3 only].
+# depth_frac  : VCA3 source depth d = min(depth_frac*diam, depth_max) [R*]: d of the VCA3 source, see Aschwanden 2019 [VCA3 only].
+# twist_grid  : VCA3 twist b [1/R*] = 2*pi*N_twist/L, see Aschwanden 2019; None -> b = 0.1/d, 0.0 -> potential [VCA3 only].
 # max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
 # n_loop      : points along each loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
@@ -54,22 +57,31 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # beta_obs, beta_err, nu_ref : power law t = C + A (nu/nu_ref)^beta and its uncertainty.
 # sigma_floor_s : minimum timing uncertainty [s].
 # n_nu        : frequencies on which model and observed ridge are compared.
+# n_proc      : processes for the grid scan (one loop geometry per job): 1 -> serial, None -> all cores.
 # score       : 'chi2' (mean ((t_model-t_obs)/sigma)^2 over the band) or 'drift_beta'
 #               (sqrt(((drift-drift_obs)/drift_tol)^2 + ((beta-beta_obs)/beta_err)^2)). score<=1 = acceptable.
 # drift_tol   : mean-drift tolerance [MHz/s] for score 'drift_beta'.
 # ---- visibility and outputs
 # view_lat_deg, view_lon_deg : observer direction in HGS [deg].
-# beam_deg    : None (default) or a half-width [deg] for a beaming DIAGNOSTIC; it does not change the fit or the
-#               synthetic spectrum. _loop3D.png then shows two sky panels colouring the emitting segment by whether
-#               a beam ALONG the motion (angle to the line of sight <= beam_deg) or PERPENDICULAR to it
-#               (|angle - 90| <= beam_deg) reaches the observer, to judge which mode/polarisation could be seen.
+# beam_direction : emission pattern relative to the progenitor velocity, for what reaches the observer (layer 2):
+#               None  -> occultation only (no beaming);
+#               'par' -> emitted within beam_deg of the motion; 'perp' -> within beam_deg of 90 deg from it;
+#               'both' -> 'par' and 'perp' as two separate studies.
+#               It never changes the fit or the synthetic spectrum.
+#               Each study writes relevant_obs[_<pattern>].csv / irrelevant_obs[_<pattern>].csv (one row per band-covering
+#               fit x placement: obs_seg_frac, seen) and its own picks; for 'both' in the subfolders par/ and perp/.
+# beam_deg    : beam half-width [deg], used only when beam_direction is set.
 # cam_view    : (lat, lon) [deg] of the camera for the 3D panel of _loop3D.png; None = between observer and AR.
 # field_lines : number of field lines of the chosen field model traced from around the path's footpoint (open tube:
 #               from inside its base circle) for a separate figure _Bfield.png of the field structure; 0 = no figure.
-# min_visible_frac : minimum fraction of the emitting segment not hidden behind the star. all_fits.csv also lists
-#               beam_par_frac and beam_perp_frac (diagnostic, with beam_deg).
-# best_mode   : mode used to pick the best model(s) plotted.
-# plot_T_extra: also plot the best best_mode model at these temperatures [MK], ignoring max_misalign
+# min_obs_seg_frac : a placement is 'seen' if at least this fraction of the emitting segment reaches the observer
+#               (obs_seg_frac: not behind the star and, with beam_direction, inside the beam). A pick needs one seen placement.
+# best_mode   : mode used to pick the best model(s) plotted. 
+#               None means best mode is selected based on chi square for various modes tried.
+#               A mode (e.g. 'fast', 'constant') plots only that progenitor's best fits. The tables always rank all modes.
+# relevant_frac: fraction of the band-covering fits (fit x mode, best score first) saved in relevant_fits.csv;
+#               the rest, and the fits that do not cover the band, go to irrelevant_fits.csv.
+# plot_T_extra: also plot the best model (of best_mode if set) at these temperatures [MK], ignoring max_misalign
 #               (its misalignment is reported in the JSON).
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS and _loop3D.
@@ -105,7 +117,7 @@ field_model='VCA3'              # 'dipole', 'VCA3', 'user' (Br, Bth, Bph below) 
 lat_grid=30.0                   # AR centre, HGS [deg]
 lon_grid=90.0
 tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
-diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc [R*]
+diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc length in R*
 aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation
 B0_grid=(30.0,5000.0,100)       # [G], fitted; tuple -> log grid
 depth_frac=[0.25,0.5]           # VCA3 source depth / diam
@@ -146,16 +158,19 @@ nu_ref=812.0                    # [MHz]
 sigma_floor_s=5.0               # minimum timing uncertainty [s]
 n_nu=91                         # comparison frequencies
 score='chi2'                    # 'chi2' or 'drift_beta'; <=1 acceptable
+n_proc=1                        # 1 serial; None all cores
 drift_tol=0.25                  # [MHz/s], for 'drift_beta'
 
 ########### visibility and outputs ###########
 view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
-beam_deg=None                   # None, or beam half-width [deg]: diagnostic only
+beam_direction=None             # None, 'par', 'perp' or 'both'
+beam_deg=60.0                   # beam half-width [deg] (only with beam_direction)
 cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
 field_lines=30                  # field lines in the separate _Bfield.png; 0 = none
-min_visible_frac=0.5            # min unocculted fraction of the emitting segment
-best_mode='fast'                # ranks the plotted models
+min_obs_seg_frac=0.5            # min fraction of the emitting segment reaching the observer
+best_mode=None                  # None: best of any mode; or e.g. 'fast'
+relevant_frac=0.1               # top fraction of fits -> relevant_fits.csv
 plot_T_extra=[10.0]             # also plot the best model at these T [MK]
 extra_plots=False               # True: also the older _profiles and _radial figures
 ridge_fwhm_s=6.0                # synthetic ridge width [s]

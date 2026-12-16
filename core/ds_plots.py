@@ -22,21 +22,22 @@ from drift_track import observed_t,observed_sigma
 def plot_track_DS(tracks,obs,savepath,title='',ridge_fwhm_s=6.0,show_fit=True):
 	"""tracks: list of (label, track dict from path_track; optional bool array seen = points the observer receives,
 	unseen parts drawn faint and left out of the synthetic spectrum). obs: observed-ridge dict or None.
-	Left: t-nu tracks with their power-law fits and the observed beta band. Right: synthetic dynamic spectrum
-	(Gaussian ridges of FWHM ridge_fwhm_s), observed ridge in grey if obs."""
+	Left: t-nu tracks with their power-law fits, the observed drift (orange dashed) and its beta band (grey). Right: synthetic dynamic spectrum
+	(grey scale: at each frequency a Gaussian in time of FWHM ridge_fwhm_s around the track, peak 1, arbitrary units),
+	observed drift orange dashed and its +-sigma_t orange dotted if obs."""
 	fig,ax=plt.subplots(1,2,figsize=(14,5.6));a,b=ax
 	ends=[f(t['nu']) for _,t in tracks for f in (np.min,np.max)]+([obs['nu_start'],obs['nu_end']] if obs else []);lo,hi=min(ends),max(ends)
 	nu=np.linspace(lo,hi,300);tmax=max(t['t'][-1] for _,t in tracks);tmin=min(t['t'][0] for _,t in tracks)
 	if obs:
 		no=np.linspace(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),300)
 		tl,th=observed_t(no,obs,obs['beta']-obs['beta_err']),observed_t(no,obs,obs['beta']+obs['beta_err'])
-		a.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85',label=r'Observed $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']))
-		a.plot(observed_t(no,obs),no,'k--',lw=2,label='Observed power law');sg=observed_sigma(no,obs)
+		a.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85')
+		a.plot(observed_t(no,obs),no,'--',color='darkorange',lw=2,label=r'Observed drift: $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']));sg=observed_sigma(no,obs)
 		ends=np.r_[tl,th,observed_t(no,obs)-sg,observed_t(no,obs)+sg];tmax=max(tmax,ends.max());tmin=min(tmin,ends.min())  # both panels span the whole observed band
 	for i,(lab,t) in enumerate(tracks):
 		sn=np.asarray(t.get('seen',np.ones(len(t['t']),bool)),bool)  # 'seen': track points the observer receives (3D: occultation + beaming)
 		if not sn.all():a.plot(t['t'],t['nu'],color='C%d'%i,lw=1,alpha=0.35,label=lab+': not seen (occulted or beamed away)')
-		a.plot(t['t'],np.where(sn,t['nu'],np.nan),lw=2.2,color='C%d'%i,label=lab+r': $\beta$=%.2f, $\langle\dot\nu\rangle$=%.2f MHz/s'%(t['beta'],t['mean_drift']))
+		a.plot(t['t'],np.where(sn,t['nu'],np.nan),lw=2.2,color='C%d'%i,label=lab+': '+r'$\beta$=%.2f,'%t['beta']+'\n'+r'$\langle\dot\nu\rangle$=%.2f MHz/s'%t['mean_drift'])
 		if show_fit and np.isfinite(t['beta']):
 			z=(t['t']-t['beta_C'])/t['beta_A'];g=z>0
 			a.plot(t['t'][g],t['nu_ref']*z[g]**(1/t['beta']),':',color='C%d'%i,lw=1.3)
@@ -49,12 +50,12 @@ def plot_track_DS(tracks,obs,savepath,title='',ridge_fwhm_s=6.0,show_fit=True):
 		o=np.argsort(t['nu']);tc=np.interp(nu,t['nu'][o],t['t'][o],left=np.nan,right=np.nan)
 		if 'seen' in t:tc[np.interp(nu,t['nu'][o],np.asarray(t['seen'],float)[o])<0.5]=np.nan
 		img=np.fmax(img,np.nan_to_num(np.exp(-4*np.log(2)*((TT-tc[:,None])/ridge_fwhm_s)**2)))
-	b.pcolormesh(tt,nu,img,cmap='hot_r',vmin=0,vmax=1.15,shading='auto')  # white background, ridge yellow-red
+	b.pcolormesh(tt,nu,img,cmap='Greys',vmin=0,vmax=1.15,shading='auto')
 	if not img.any():b.text(0.5,0.5,'no emission reaches the observer\n(occulted or beamed away)',color='k',ha='center',va='center',transform=b.transAxes,fontsize=FS['annot'])
 	a.set_xlim(tt[0],tt[-1]);b.set_xlim(tt[0],tt[-1])
 	if obs:
-		b.plot(observed_t(no,obs),no,'b--',lw=1.5,label='observed ridge')
-		b.plot(observed_t(no,obs)-sg,no,'b:',lw=0.8,label=r'observed $\pm\sigma_t$');b.plot(observed_t(no,obs)+sg,no,'b:',lw=0.8)
+		b.plot(observed_t(no,obs),no,'--',color='darkorange',lw=1.5,label='observed drift')
+		b.plot(observed_t(no,obs)-sg,no,':',color='darkorange',lw=2,label=r'observed $\pm\sigma_t$');b.plot(observed_t(no,obs)+sg,no,':',color='darkorange',lw=2)
 		b.legend(loc='upper left')
 	b.set_xlabel('Time, $t$ (s)');b.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');b.set_title('Synthetic dynamic spectrum (ridge FWHM %g s)'%ridge_fwhm_s)
 	fig.suptitle(title);finish(fig);fig.savefig(savepath,dpi=140);plt.close(fig)
@@ -80,25 +81,26 @@ def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=
 	va=mode_speed('alfven',B,ne,T,**kw);cs=mode_speed('fast',0*B,ne,T,**kw);oh,os_=np.argsort(h),np.argsort(s)
 	h2s=lambda x:np.interp(x,h[oh],s[oh]);s2h=lambda x:np.interp(x,s[os_],h[os_]);sb=(h2s(tr['h'][0]),h2s(tr['h'][-1]))  # track s starts at 0 (path_track): place the span by height
 	fig,ax=plt.subplots(2,2,figsize=(15,11));a,b,c,d=ax.ravel()
-	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');a.plot(s,fB,'b',lw=2,label=r'$\nu_B$');a.plot(s,fU,'m--',lw=1.6,label=r'$\nu_{\rm UH}=\sqrt{\nu_p^2+\nu_B^2}$')
+	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');a.plot(s,fB,'b',lw=2,label=r'$\nu_B$');a.plot(s,fU,'m--',lw=1.6,label=r'$\nu_{\rm UH}$')
 	if harmonic!=1 or relation!='nup':a.plot(s,fe,'r',lw=1.2,label=r'emitted: %g$\times\nu_{%s}$'%(harmonic,relation[2:]))
-	if obs:a.axhspan(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),color='r',alpha=0.12,label=r'observed band $\nu_{\rm obs}$')
-	a.set_yscale('log');a.set_ylabel('Frequency (MHz)');a.set_title('(a) Characteristic frequencies')
+	if obs:a.axhspan(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),color='r',alpha=0.12,label='Obs. band')
+	a.set_yscale('log');a.set_ylabel('Frequency (MHz)');a.set_title('(a) Characteristic frequencies',fontsize=FS['label'],pad=12)
 	b.semilogy(s,ne,'k',lw=2,label='$n_e$');b.set_ylabel('$n_e$ (cm$^{-3}$)');bt=b.twinx();bt.semilogy(s,np.abs(B),'b',lw=2,label='|B|');bt.set_ylabel('|B| (G)',color='b');bt.tick_params(axis='y',colors='b')
-	b.legend(handles=b.lines+bt.lines,loc='upper center');b.set_title('(b) Field and density')
-	c.semilogy(s,path['v'],'k',lw=3,label=prog_label);c.semilogy(s,va,'C1-.',lw=1.5,label='$V_a$');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
-	c.semilogy(s,np.sqrt(va**2+cs**2),'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$');c.set_ylabel('Speed along strand (Mm/s)');c.set_title('(c) Progenitor and MHD speeds')
+	sp=b.axvspan(*sb,color='0.85',zorder=0,label='emitting segment');b.legend(handles=b.lines+bt.lines+[sp],loc='upper center',fontsize=FS['tick']);b.set_title('(b) Field and density',fontsize=FS['label'],pad=12)
+	c.semilogy(s,path['v'],'k',lw=3,label='progenitor');c.semilogy(s,va,'C1-.',lw=1.5,label='$V_a$');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
+	c.semilogy(s,np.sqrt(va**2+cs**2),'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$');c.set_ylabel('Speed along strand (Mm/s)');c.set_title('(c) Progenitor and MHD speeds',fontsize=FS['label'],pad=12)
 	for p in (a,b,c):
-		p.axvspan(*sb,color='0.85',zorder=0,label='emitting segment' if p is a else None);p.set_xlabel('Path coordinate s (Mm)');p.grid(alpha=0.25)
+		if p is not b:p.axvspan(*sb,color='0.85',zorder=0)
+		p.set_xlabel('Path coordinate s (Mm)');p.grid(alpha=0.25)
 		p.set_xlim(s.min(),s.max());sx=p.secondary_xaxis('top',functions=(s2h,h2s));sx.set_xlabel('Radial height h (R$_\\star$)');sx.set_xticks(_htk(h,s2h,h2s,s))
-	a.legend(loc='lower left');c.legend(loc='upper left')
+	a.legend(loc='lower left',fontsize=FS['tick']);c.legend(loc='upper left',fontsize=FS['tick'])
 	if obs:
 		no=np.linspace(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),300);tl,th=observed_t(no,obs,obs['beta']-obs['beta_err']),observed_t(no,obs,obs['beta']+obs['beta_err'])
-		d.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85',label=r'observed $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']));d.plot(observed_t(no,obs),no,'k--',lw=2,label='observed power law')
+		d.fill_betweenx(no,np.minimum(tl,th),np.maximum(tl,th),color='0.85',label=r'Obs. $\beta=%.2f\pm%.2f$'%(obs['beta'],obs['beta_err']));d.plot(observed_t(no,obs),no,'k--',lw=2,label='Obs. power law')
 	sn=np.asarray(tr.get('seen',np.ones(len(tr['t']),bool)),bool)
 	if not sn.all():d.plot(tr['t'],tr['nu'],color='C0',lw=1,alpha=0.35,label='behind the star')
 	d.plot(tr['t'],np.where(sn,tr['nu'],np.nan),'C0',lw=2.5,label=prog_label+r': $\beta$=%.2f, $\langle\dot\nu\rangle$=%.2f MHz/s'%(tr['beta'],tr['mean_drift']))
-	d.set_xlabel('Time t (s)');d.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');d.grid(alpha=0.25);d.legend();d.set_title('(d) Drift track')
+	d.set_xlabel('Time t (s)');d.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');d.grid(alpha=0.25);d.legend(fontsize=FS['tick']);d.set_title('(d) Dynamic spectrum',fontsize=FS['label'])
 	fig.suptitle(title);finish(fig);fig.savefig(savepath,dpi=130);plt.close(fig)
 
 @fonts

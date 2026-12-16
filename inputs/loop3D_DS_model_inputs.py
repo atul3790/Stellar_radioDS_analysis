@@ -46,11 +46,11 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               tilt is the baseline AXIS: angle from the local latitude circle (east-west) toward north,
 #               within -90..90 deg. The footpoint order is chosen automatically so that the progenitor runs on the
 #               loop leg NEARER the observer: 'down' falls toward the near footpoint, 'up' rises from it to the top.
-# diam        : footpoint separation, great-circle arc length [R*] (angle = diam rad).
-# aspect      : loop height / half footpoint separation (1 ~ semicircle).
+# diam        : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (docs/vca3_geometry.png).
+# aspect      : strand shape: semi-ellipse of half-width a = sin(diam/2), height aspect*a above the chord midpoint (1 = semicircle).
 # B0          : field strength [G] (meaning above).
-# vca_depth   : VCA3 source depth [R*]; None -> diam/2.
-# vca_twist   : VCA3 twist b [1/R*]; None -> 0.1/depth; 0 -> potential.
+# vca_depth   : VCA3 source depth d [R*] (d of the VCA3 source, see Aschwanden 2019); None -> diam/2.
+# vca_twist   : VCA3 twist b [1/R*] = 2*pi*N_twist/L, see Aschwanden 2019; None -> 0.1/d; 0 -> potential.
 # n_loop      : points along the loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
 #               'open': trace_rmax is the outer end of the tube [R*].
@@ -78,10 +78,15 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # sigma_floor_s : minimum timing uncertainty [s] (drawn as the ridge width).
 # ---- plotting
 # view_lat_deg, view_lon_deg : observer direction in HGS [deg] (0,0 = disk centre seen from Earth).
-# beam_deg    : None (default) or a half-width [deg] for a beaming DIAGNOSTIC; it does not change the fit or the
-#               synthetic spectrum. _loop3D.png then shows two sky panels colouring the emitting segment by whether
-#               a beam ALONG the motion (angle to the line of sight <= beam_deg) or PERPENDICULAR to it
-#               (|angle - 90| <= beam_deg) reaches the observer, to judge which mode/polarisation could be seen.
+# beam_direction : emission pattern relative to the progenitor velocity, for what reaches the observer (layer 2):
+#               None  -> occultation only (no beaming);
+#               'par' -> emitted within beam_deg of the motion; 'perp' -> within beam_deg of 90 deg from it;
+#               'both' -> 'par' and 'perp' as two separate studies.
+#               It never changes the fit or the synthetic spectrum.
+# beam_deg    : beam half-width [deg], used only when beam_direction is set.
+#               _emiss-reg_2Dproj.png then shows one sky panel per pattern (magenta: reaches the observer, grey: misses), and
+#               _summary.json gives emitting_obs_seg_frac[_<pattern>]: the fraction of the emitting segment that reaches the
+#               observer (not behind the star and, with a pattern, inside the beam).
 # cam_view    : (lat, lon) [deg] of the camera for the 3D panel of _loop3D.png; None = between observer and AR.
 # field_lines : number of field lines of the chosen field model traced from around the path's footpoint (open tube:
 #               from inside its base circle) for a separate figure _Bfield.png of the field structure; 0 = no figure.
@@ -89,7 +94,7 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS and _loop3D.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s : width of the synthetic ridge in the dynamic spectrum [s].
+# ridge_fwhm_s : FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
@@ -169,7 +174,8 @@ sigma_floor_s=5.0               # minimum timing uncertainty [s]
 ########### plotting ###########
 view_lat_deg=0.0                # observer direction, HGS [deg]
 view_lon_deg=0.0
-beam_deg=None                   # None, or beam half-width [deg] for the diagnostic sky panels only
+beam_direction=None             # None, 'par', 'perp' or 'both'
+beam_deg=60.0                   # beam half-width [deg] (only with beam_direction)
 cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
 field_lines=30                  # field lines in the separate _Bfield.png; 0 = none
 extra_plots=False               # True: also the older _profiles and _radial figures

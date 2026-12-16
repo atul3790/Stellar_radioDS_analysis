@@ -6,8 +6,9 @@ moving ds along the strand covers dh = ds cos(theta), so t = integral R* |dh| / 
 speed or a local MHD speed. The emitted frequency harmonic x (nu_p | nu_B | nu_UH) gives the track, compared with the
 observed power-law ridge. (Successor of stellar_modDS_with_obs.py, Nov 8 2026.)
 
-Saves in basedir/outdir: <tag>_DS.png (tracks + synthetic dynamic spectrum), <tag>_profiles_<B>_<B0>.png,
-<tag>_tracks.csv and <tag>_summary.json.
+Saves in basedir/outdir: <tag>_DS.png (tracks + synthetic dynamic spectrum), <tag>_key.png, <tag>_profiles.png (extra_plots),
+<tag>_tracks.csv and <tag>_summary.json. With several B models or B0 values, outdir keeps the combined _DS, _tracks.csv and
+_summary.json, and each model gets a subfolder <B model>_<B0> with its own _DS, _key and _profiles.
 Settings: a parameter file (param_file below); defaults and guide in inputs/radial1D_DS_model_inputs.py.
 Requires numpy, scipy, pandas, matplotlib. Importable: radial_path(P,B_model,B0), run_model(P).
 """
@@ -65,9 +66,10 @@ def run_model(P):
 		f"{T_label(TM,Th)} (h={P['h_min']:g}-{P['h_max']:g}), $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}")
 	plot_track_DS(tracks,obs if P['show_obs'] else None,tag+'_DS.png',ttl,P['ridge_fwhm_s'])
 	for (lab,tr),pth in zip(tracks,paths):
-		nm=re.sub(r'[^\w.]+','_',lab).strip('_')
-		plot_key(pth,tr,obs if P['show_obs'] else None,tag+'_key_%s.png'%nm,ttl+'; '+lab,P['harmonic'],P['relation'],skw,P['mode'])
-		if P['extra_plots']:plot_path_profiles(tr,P['T_MK'],tag+'_profiles_%s.png'%nm,ttl+'; '+lab,skw,Rmm)
+		d=os.path.join(P['outdir'],re.sub(r'[^\w.]+','_',lab).strip('_')) if len(tracks)>1 else P['outdir'];os.makedirs(d,exist_ok=True);o=os.path.join(d,P['out_tag'])  # several B models / B0: one subfolder each
+		if len(tracks)>1:plot_track_DS([(lab,tr)],obs if P['show_obs'] else None,o+'_DS.png',ttl+'; '+lab,P['ridge_fwhm_s'])
+		plot_key(pth,tr,obs if P['show_obs'] else None,o+'_key.png',ttl+'; '+lab,P['harmonic'],P['relation'],skw,P['mode'])
+		if P['extra_plots']:plot_path_profiles(tr,P['T_MK'],o+'_profiles.png',ttl+'; '+lab,skw,Rmm)
 	pd.concat(rows).to_csv(tag+'_tracks.csv',index=False)
 	json.dump(dict(settings={k:P[k] for k in P},tracks=summ),open(tag+'_summary.json','w'),indent=1,default=str)
 	print(json.dumps(summ,indent=1));print('Saved in',os.path.abspath(P['outdir']))

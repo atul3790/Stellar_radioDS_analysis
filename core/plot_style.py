@@ -1,6 +1,6 @@
 """Common figure fonts of the pipeline (the paper-size fonts of the SGRE figures): axis labels 18, ticks 15,
 panel titles 16, legends 13, figure title 14 (the long run descriptions), in-plot notes 12.
-Importable: FS (sizes), FS3 (3D-panel sizes), FONT_RC (matplotlib rc settings), fonts (decorator applying FONT_RC to a plotting function),
+Importable: FS (sizes), FS3 and FS3E (3D-panel sizes), FONT_RC (matplotlib rc settings), fonts (decorator applying FONT_RC to a plotting function),
 finish(fig) (fewer ticks on linear axes, roomy layout)."""
 import functools
 import numpy as np
@@ -8,7 +8,8 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
 FS=dict(label=18,tick=15,title=16,legend=13,sup=14,annot=12)
-FS3=dict(label=16,tick=15,cbar=16)  # 3D panels: axis labels, tick labels, colorbar ticks and label
+FS3=dict(label=15,tick=14,cbar=15,title=14)  # 3D panel of _Bfield: axis labels, ticks, colorbar, title
+FS3E=dict(label=19,tick=18,cbar=19,title=16,legend=18)  # _emiss-reg_3D figure (3D view on its own)
 FONT_RC={'axes.labelsize':FS['label'],'xtick.labelsize':FS['tick'],'ytick.labelsize':FS['tick'],'axes.titlesize':FS['title'],
 	'legend.fontsize':FS['legend'],'legend.title_fontsize':FS['legend'],'figure.titlesize':FS['sup'],'font.size':FS['annot']}
 
@@ -78,7 +79,8 @@ def finish(fig,rect=None,nticks=5):
 		lg=ax.get_legend()
 		if lg is None or hasattr(ax,'zaxis') or lg._bbox_to_anchor is not None or lg.get_window_extent(r).width<=0.97*ax.bbox.width:continue
 		H=getattr(lg,'legend_handles',None) or lg.legendHandles;L=[t.get_text() for t in lg.get_texts()];fs=lg.get_texts()[0].get_fontsize();lg.remove()
-		fl=fig.legend(H,L,loc='lower center',bbox_to_anchor=(0.5,0.005),fontsize=fs);fig.canvas.draw();bot=max(bot,fl.get_window_extent(r).height/fig.bbox.height+0.02)
+		fl=fig.legend(H,L,loc='lower center',bbox_to_anchor=(0.5,0.005),fontsize=fs,ncol=2);fig.canvas.draw();bot=max(bot,fl.get_window_extent(r).height/fig.bbox.height+0.02)
+	if bot:fig.set_figheight(fig.get_figheight()*(1+bot));bot/=1+bot  # taller figure: the panels keep their height
 	rc=(0,0,1,1) if rect is None else tuple(rect);rc=(rc[0],max(rc[1],bot),rc[2],rc[3])
 	tl=lambda:fig.tight_layout(pad=1.6,w_pad=3.0,h_pad=2.5,rect=rc)
 	tl();_fit_legends(fig);tl()

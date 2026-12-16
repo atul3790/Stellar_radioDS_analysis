@@ -21,7 +21,7 @@ import pandas as pd
 from load_params import load_params
 from stellar_atmos import ne_profile,emitted_frequency,mode_speed,temperature,T_setup,T_label
 from drift_track import path_track,obs_from_settings
-from loop3d import build_loop,loop_path,observability,plot_loop3d,plot_field_structure
+from loop3d import build_loop,loop_path,observability,beam_patterns,plot_loop3d,plot_field_structure
 from ds_plots import plot_track_DS,plot_key,plot_path_profiles,plot_radial_diagnostics
 import matplotlib.pyplot as plt
 
@@ -58,24 +58,24 @@ def run_model(P):
 		geo=f"{fl}, AR lat {P['lat_deg']:g}, lon {P['lon_deg']:g}, tilt {P['tilt_deg']:g} deg (near leg), sep {P['diam']:g} R$_\\star$, aspect {P['aspect']:g}, $B_0$={P['B0']:g} G"
 	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(TM,Tp)}, $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}; {P['mode']} progenitor"+(f" ({P['const_speed']:g} Mm/s)" if P['mode']=='constant' else '')+f", {P['direction']}; {P['harmonic']:g}x{P['relation']}")
-	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(loop['h'])-1);ob=observability(loop['xyz'][ii],loop['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg'])
-	tr['seen']=ob['unocculted'];ei=tr['idx'][1:-1].astype(int)  # beaming is only diagnosed (_emiss-reg_2Dproj.png), not applied
+	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(loop['h'])-1);bms=beam_patterns(P['beam_direction'],P['beam_deg']);ob=observability(loop['xyz'][ii],loop['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg'] if bms else None)
+	tr['seen']=ob['unocculted'];ei=tr['idx'][1:-1].astype(int)  # beaming is shown (_emiss-reg_2Dproj.png, obs_seg_frac), not applied to the synthetic DS
 	if not tr['seen'].any():print('WARNING: the emitting segment is entirely behind the star; the synthetic DS is empty.')
-	if P['beam_deg'] is not None:tr['beam_par'],tr['beam_perp']=ob['par']&tr['seen'],ob['perp']&tr['seen']
+	for b in bms:tr['obs_'+b]=ob[b]&tr['seen']
 	plot_track_DS([(P['mode'],tr)],obs if P['show_obs'] else None,tag+'_DS.png',ttl,P['ridge_fwhm_s'])
-	plt.close(plot_loop3d(loop,ei,P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_emiss-reg_2Dproj.png',beam_deg=P['beam_deg'],cam=P['cam_view'],savepath_3d=tag+'_emiss-reg_3D.png'))
+	plt.close(plot_loop3d(loop,ei,P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_emiss-reg_2Dproj.png',beam_deg=P['beam_deg'],beams=bms,cam=P['cam_view'],savepath_3d=tag+'_emiss-reg_3D.png'))
 	if P['field_lines']:plt.close(plot_field_structure(loop,P['field_lines'],P['view_lat_deg'],P['view_lon_deg'],ttl,tag+'_Bfield.png',cam=P['cam_view'],emit_idx=ei))
 	plot_key(dict(h=pa['h'],s=pa['s'],ne=ne,B=pa['Bmag'],T=Tp,v=v),tr,obs if P['show_obs'] else None,tag+'_key.png',ttl,P['harmonic'],P['relation'],skw,P['mode'])
 	if P['extra_plots']:
 		plot_path_profiles(tr,P['T_MK'],tag+'_profiles.png',ttl,skw,Rstar_Mm)
 		bnd=dict(nu_start=tr['nu'][0],nu_end=tr['nu'][-1])
 		plot_radial_diagnostics(pa['h'],ne,pa['Bmag']/P['B0'],P['B0'],P['B0'],(tr['h'][0],tr['h'][-1]),bnd,tag+'_radial.png',tag+'_radial_UH.png',ttl,P['field_model'],Rstar_Mm,P['harmonic'])
-	pd.DataFrame({k:tr[k] for k in ('t','nu','s','h','ne','B','T','v','seen','beam_par','beam_perp') if k in tr}).rename(columns=dict(t='t_s',nu='nu_MHz',s='s_Mm',h='h_Rstar',ne='ne_cm3',B='B_G',T='T_MK',v='v_Mm_s',seen='visible')).to_csv(tag+'_track.csv',index=False)
+	pd.DataFrame({k:tr[k] for k in ('t','nu','s','h','ne','B','T','v','seen','obs_par','obs_perp') if k in tr}).rename(columns=dict(t='t_s',nu='nu_MHz',s='s_Mm',h='h_Rstar',ne='ne_cm3',B='B_G',T='T_MK',v='v_Mm_s',seen='visible')).to_csv(tag+'_track.csv',index=False)
 	summ=dict(settings={k:P[k] for k in P if k not in ('basedir',)},tilt_baseline_deg=float(loop['tilt_baseline']),T_path_range_MK=[float(tr['T'].min()),float(tr['T'].max())],loop_depth_Rstar=float(loop['depth']),loop_b=float(loop['b']) if np.isfinite(loop['b']) else None,
 		apex_h_Rstar=float(loop['h'].max()),loop_length_Mm=float(loop['s'][-1]*Rstar_Mm),misalign_median_deg=float(np.median(loop['misalign'])),
 		duration_s=tr['duration'],mean_drift_MHz_s=tr['mean_drift'],beta=tr['beta'],h_start_Rstar=float(tr['h'][0]),h_end_Rstar=float(tr['h'][-1]),
 		path_Mm=float(tr['s'][-1]),v_min_med_max_Mm_s=[float(f(tr['v'])) for f in (np.min,np.median,np.max)],B_range_G=[float(tr['B'].min()),float(tr['B'].max())],
-		emitting_visible_frac=float(ob['unocculted'].mean()),emitting_beam_par_frac=float(tr['beam_par'].mean()) if 'beam_par' in tr else None,emitting_beam_perp_frac=float(tr['beam_perp'].mean()) if 'beam_perp' in tr else None,
+		**{'emitting_obs_seg_frac'+('_'+b if b else ''):float((tr['obs_'+b] if b else tr['seen']).mean()) for b in [None]+bms},
 		emitting_LOS_angle_med_deg=float(np.median(ob['los_deg'])),emitting_beam_angle_med_deg=float(np.median(ob['beam_angle_deg'])))
 	json.dump(summ,open(tag+'_summary.json','w'),indent=1,default=str)
 	print(json.dumps({k:v for k,v in summ.items() if k!='settings'},indent=1));print('Saved in',os.path.abspath(P['outdir']))

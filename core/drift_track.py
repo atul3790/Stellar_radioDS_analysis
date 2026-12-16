@@ -9,9 +9,11 @@ direction of motion with the emitted frequency nu(s) and speed v(s) along it, an
 Observed ridge: t(nu) = C + A (nu/nu_ref)^beta with t(nu_start)=t_start and t(nu_end)=t_end.
 Timing uncertainty sigma(nu) = half-width of the beta +/- beta_err band, floored at sigma_floor.
 
-Importable: grid, obs_from_settings, observed_t, observed_sigma, fit_powerlaw, path_track, fit_path_grid.
+Importable: grid, obs_from_settings, observed_t, observed_sigma, fit_powerlaw, path_track, fit_path_grid, split_fits.
 """
+import os
 import numpy as np
+import pandas as pd
 from scipy.optimize import minimize_scalar
 from stellar_atmos import mode_speed,emitted_frequency,mu0,mp
 
@@ -143,3 +145,16 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 		out['B0_crit']=float(np.min(np.sqrt(v_req**2-cs**2)*k)) if np.all(v_req>cs) else 0.0  # M_f >= 1 with v_fast = sqrt(v_A^2+c_s^2)
 		out['B0_crit_par']=float(np.min(v_req*k)) if np.all(v_req>=cs) else 0.0  # M_f >= 1 with v_fast = max(v_A, c_s)
 	return out
+
+def split_fits(df,modes,outdir,frac=0.1):
+	"""Search table df (one row per grid point, per-mode columns <mode>_score, ...) -> long table, one row per grid point
+	x mode, ranked by score (best first). The best frac of the rows that cover the band go to outdir/relevant_fits.csv, the
+	rest (also the rows that do not cover the band) to outdir/irrelevant_fits.csv. Returns the long table; its columns
+	'row' (index in df) and 'relevant' are not saved."""
+	K=['score','chi2','B0','B0_lo','B0_hi','vmed','B0_at_edge'];base=df.drop(columns=[m+'_'+k for m in modes for k in K],errors='ignore')
+	L=pd.concat([pd.DataFrame({'mode':m,**{k:df.get(m+'_'+k) for k in K}},index=df.index).join(base).assign(row=df.index) for m in modes],ignore_index=True)
+	L=L.sort_values('score',na_position='last',kind='stable').reset_index(drop=True);n=int(np.ceil(frac*L.score.notna().sum()));L['relevant']=L.index<n
+	L.iloc[:n].drop(columns=['row','relevant']).to_csv(os.path.join(outdir,'relevant_fits.csv'),index=False)
+	L.iloc[n:].drop(columns=['row','relevant']).to_csv(os.path.join(outdir,'irrelevant_fits.csv'),index=False)
+	print('relevant_fits.csv: best %d of %d band-covering fits (x modes); irrelevant_fits.csv: %d'%(n,L.score.notna().sum(),len(L)-n))
+	return L

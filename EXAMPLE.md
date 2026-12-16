@@ -66,16 +66,17 @@ The grey band marks the segment that emits in the observed band.
 
 ![field structure](docs/example/3D_model_Bfield.png)
 
-`model_DS.png` shows the track with its power-law fit, and the synthetic dynamic spectrum.
+`model_DS.png` shows the track with its power-law fit, and the synthetic dynamic spectrum (grey scale; a Gaussian ridge of FWHM `ridge_fwhm_s` in time around the track, in arbitrary units), with the observed drift in orange.
 
 ![dynamic spectrum](docs/example/3D_model_DS.png)
 
 Optional settings to try in the same parameter file:
-- `beam_deg=60` colours the sky view by whether a beam along, or perpendicular to, the motion reaches the observer. This is a diagnostic only.
+- `beam_direction='both'` (half-width `beam_deg`, default 60°) colours the sky view by whether a beam along, or perpendicular to, the motion reaches the observer. It does not change the fit.
 - `field_model='dipole'` uses a buried-dipole loop instead.
 - `field_model='open'` uses an open flux tube (section 2b).
 - `mode='fast_par'` uses the fast speed along B, max(V_a, C_s), for a source tied to the field.
 - `field_model='user'` uses your own `Br`, `Bth`, `Bph` functions; the loop is then the field line traced from (lat, lon).
+- In the 3D search, `field_model=['open','VCA3']` searches both models in one run: each gets its own subfolder, and `outdir` holds the combined `relevant_fits.csv` and `best_per_progen-mode.csv`.
 
 ## 2b. An open flux tube
 
@@ -128,22 +129,26 @@ The template grid scans:
 python loop3D_DS_search.py /path/to/my_runs/ABDor_3D_search.py
 ```
 
-The search runs 66,000 combinations in about 9 s:
+The search runs 66,000 fits (one per loop geometry × corona; the template has one placement, so the observability layer has one row per band-covering fit) in about 9 s:
 - 2,460 cross the 550–1000 MHz band;
-- 16 also pass the visibility and misalignment (≤ 30°) filters.
+- 16 are also seen (≥ 50 % of the emitting segment in front of the star) and field-aligned (misalignment ≤ 30°).
 
 | mode | best score (χ²) | B0 | loop, corona |
 |---|---|---|---|
 | fast | 0.097 | 1061 G | VCA3 sep 0.5, aspect 3, depth 0.25, potential; 5 MK, n0 2.0e10, AR fraction 1 |
 | Alfvén | 0.082 | 1117 G | same |
 | tube | 0.53 | 441 G | n0 1.3e10 |
-| constant | 7.3 | — | (1.8 Mm/s) |
+| constant | 3.1 | — | 1.8 Mm/s; depth 0.125, n0 1.3e10, AR fraction 0.5 |
 
 A score ≤ 1 is acceptable. The fast-mode shock check gives B0_crit ≈ 896 G: the fast-mode Mach number exceeds 1 over the whole band only if B0 is below that. The best-fit B0 of 1061 G is above it, so at the best fit the source is not a shock everywhere along the band. With the fast speed along B, max(V_a, C_s), the limit B0_crit,|| is nearly the same (≈ 901 G). `best_speeds_mach.png` shows both.
 
 Outputs are in `ABDor_3D_search/`:
-- `all_fits.csv` (every combination), `best_per_mode.csv`, `shock_check.csv`;
-- the `best_*` figures (`_DS`, `_key`, `_Bfield`, `_speeds_mach`) and JSON, the emission-region figures `likely_emiss-reg_3D.png` and `likely_emiss-reg_2Dproj.png`, and `best_T10_*` (`likely_T10_*`) for the best model at 10 MK (`plot_T_extra`). That model needs aspect 6, B0 ≈ 3.9 kG and a 67° misalignment, so the hot corona is disfavoured.
+- layer 1: `relevant_fits.csv` (the best 10 % of the band-covering fits, one row per fit × mode with its `fit_id`, ranked by χ²) and `irrelevant_fits.csv` (the rest);
+- layer 2: `relevant_obs.csv` and `irrelevant_obs.csv` (each band-covering fit at each placement: `obs_seg_frac`, `seen`);
+- `best_per_progen-mode.csv`, `shock_check.csv`;
+- the `best_*` figures (`_DS`, `_key`, `_Bfield`, `_speeds_mach`) and JSON, the emission-region figures `likely_emiss-reg_3D.png` and `likely_emiss-reg_2Dproj.png`, and `best_T10_*` (`likely_T10_*`) for the best model at 10 MK (`plot_T_extra`).
+- With `best_mode=None` the plotted best model is the best score of any mode, here Alfvén (χ² 0.082). The best 10 MK model is a constant-speed source on an aspect-10 loop with a 77° misalignment, so the hot corona is disfavoured. Set `best_mode='fast'` to plot only fast-mode fits.
+- With `lat_grid`, `lon_grid`, `tilt_grid` lists and `beam_direction='both'`, the layer-2 tables become `*_obs_par.csv` and `*_obs_perp.csv` in `ABDor_3D_search/par/` and `perp/`, each with its own picks; layer 1 is unchanged.
 
 ## 4. Compare a 1D radial model
 
@@ -170,6 +175,8 @@ python radial1D_DS_model.py /path/to/my_runs/ABDor_1D_model.py
 | `open_closed` (0.02 open) | 210 s | 2.14 MHz/s | −2.34 |
 
 ![1D tracks](docs/example/1D_model_DS.png)
+
+`ABDor_1D_model/model_DS.png` compares both tracks. Each B model gets a subfolder (`dipole_L_B_0.35_B0_920_G/`, `open_closed_L_B_0.35_alpha_3_K1_K2_0.02_B0_920_G/`) with its own `model_DS.png` and `model_key.png`.
 
 Even a 2 % open component makes |B| fall off more slowly with height. The progenitor then moves faster high up, so the drift is quicker and β is flatter. To scan the shape instead of trying values by hand, use `radial1D_DS_search.py` with `alpha_grid` and `open_closed_ratio_grid`.
 

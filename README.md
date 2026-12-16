@@ -11,7 +11,7 @@ The main products of every model and of the best models of every search:
   - (b) n_e (left axis) and |B| (right axis);
   - (c) the progenitor speed with V_a, V_fast = √(V_a² + C_s²) and C_s;
   - (d) the drift track over the observed ridge.
-- **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum.
+- **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum. The spectrum (grey scale) puts, at each frequency, a Gaussian in time of FWHM `ridge_fwhm_s` around the track (peak 1, arbitrary units: no emissivity or flux); the observed drift is orange dashed in both panels (left: with its β band in grey; right: with ±σ_t orange dotted).
 - **`_emiss-reg_3D.png`** and **`_emiss-reg_2Dproj.png`** (3D only): the emission region, the loop with its emitting segment, in 3D and projected on the observer's sky plane. In the 3D search these are named `likely_*`, since the search covers only the placements you give.
 - **`_Bfield.png`** (3D only): the chosen field model drawn with many field lines (`field_lines`), with the progenitor's strand.
 - **`_speeds_mach.png`** (searches, ν_p): the speed the observed ridge needs against the MHD speeds, and the fast-mode Mach number.
@@ -37,6 +37,24 @@ There are two geometries:
   | `user` | your `def B_user(h)` in the parameter file (h in R★ → G) | — |
 
   The strand is tilted by θ from the radial direction: a step ds along it climbs dh = ds cos θ, so t = ∫ R★|dh| / (cos θ · v).
+
+### VCA3 geometry
+
+![VCA3 geometry](docs/vca3_geometry.png)
+
+The `VCA3` field is the sum of two buried sources of the vertical-current approximation NLFFF (VCA3-NLFFF; Aschwanden 2019, Eqs. 18–21), one under each footpoint, of strength +B0 and −B0. Panel (a) is drawn in the plane through the two footpoints and the star centre O; panel (b) is one source in its own frame. The parameter-file settings map onto the sketch as:
+
+| setting (search / model) | sketch | meaning |
+|---|---|---|
+| `diam_grid` / `diam` | diam, the angle between x̂₁ and x̂₂ | footpoint separation, great-circle arc [R★] = angle [rad] |
+| `depth_frac` (× diam, capped at `depth_max`) / `vca_depth` | d = \|d⃗ᵢ\| | source depth below each footpoint [R★]; sources at x⃗ᵢ = (1−d) x̂ᵢ, axes d⃗ᵢ = d x̂ᵢ |
+| `twist_grid` / `vca_twist` | b | twist [1/R★], b = 2π N_twist / L (Aschwanden 2019); `None` → b = 0.1/d, `0.0` → potential (two point sources, an unsheared bipole) |
+| `B0_grid` / `B0` | ±B0 | source strength: \|B\| = B0 at r = d on the axis of one source |
+| `aspect_grid` / `aspect` | aspect × a, a = sin(diam/2) | shape of the strand (not of the field): a semi-ellipse of half-width a and height aspect·a above the chord midpoint |
+
+At a point P, rᵢ = P − x⃗ᵢ, θᵢ is the angle between rᵢ and d⃗ᵢ, and φ̂ = d̂ × r̂; each source gives B_r = B0 (d/r)²/D, B_φ = B_r · b r sin θ, B_θ = B_r · b² r² sin³θ / cos θ with D = 1 + b² r² sin²θ, and B(P) is the sum of the two in Cartesian components. The accuracy of the approximation falls with b ρ = b r sin θ (the distance from a source axis), so it is best near the footpoints and exact for b = 0. The strand is not forced to be a field line: the median angle between them is reported as `misalign_med` and cut at `max_misalign`.
+
+Reference: Aschwanden, M. J. 2019, ApJ, "Global Energetics of Solar Flares. IX. Refined Magnetic Modeling" ([arXiv:1909.08672](https://arxiv.org/abs/1909.08672); [doi:10.3847/1538-4357/ab46c1](https://doi.org/10.3847/1538-4357/ab46c1)).
 
 Both geometries use the same corona: a two-component hydrostatic model with total base density n0 and plane-parallel (AR) fraction ppf. The temperature is set by `T_profile`:
 
@@ -118,13 +136,13 @@ Grid settings in the searches can be written three ways:
 - Outputs:
   - `_DS.png`: track over the observed β band, plus a synthetic dynamic spectrum that contains only the parts of the track the observer receives;
   - `_emiss-reg_3D.png`: a 3D view from a camera between the observer and the AR (`cam_view` to override). The loop is coloured by |B| (jet_r), parts behind the star are faint and dashed, the emitting segment is magenta, and a thin black arrow beside the field line shows the progenitor's motion. The observer's limb and the direction to the observer are drawn. For an open tube its edge field lines are drawn too;
-  - `_emiss-reg_2Dproj.png`: the observer's sky plane (+longitude right, north up), cropped around the emitting segment: the loop (green) visible or behind the star (dashed), the emitting segment (magenta), and hidden footpoints as open circles. With `beam_deg`, two sky panels instead colour the emitting segment by whether a beam along the motion (b) or perpendicular to it (c) reaches the observer (magenta) or misses (grey);
+  - `_emiss-reg_2Dproj.png`: the observer's sky plane (+longitude right, north up), cropped around the emitting segment: the loop (green) visible or behind the star (dashed), the emitting segment (magenta), and hidden footpoints as open circles. With `beam_direction` set, one sky panel per beam pattern (`'par'`, `'perp'`, or both) instead colours the emitting segment by whether a beam along the motion or perpendicular to it reaches the observer (magenta) or misses (grey);
   - `_Bfield.png` (with `field_lines` > 0): the field model with that many field lines traced around the path's footpoint, coloured by |B|, in 3D and on the sky plane;
   - `_key.png` (see the top of this file);
   - with `extra_plots=True` also `_profiles.png` (h, n_e, |B|, T, speeds and frequencies vs s) and `_radial(_UH).png` (vs h);
   - `_track.csv`;
-  - `_summary.json`: duration, drift, β, heights, B range, and for the emitting segment the visible fraction, the fractions reached by a parallel and a perpendicular beam (with `beam_deg`), the line-of-sight angle and the beam angle.
-- Beaming is a diagnostic only (`beam_deg`, default None). It changes neither the fit nor the synthetic spectrum, which leaves out only the parts behind the star. With a half-width `beam_deg`, the plots and outputs show where a beam along the motion (angle to the line of sight ≤ `beam_deg`) or perpendicular to it (|angle − 90°| ≤ `beam_deg`) would reach the observer, to judge which plasma mode or polarisation could be seen.
+  - `_summary.json`: duration, drift, β, heights, B range, and for the emitting segment `emitting_obs_seg_frac` (fraction not behind the star) and, with `beam_direction`, `emitting_obs_seg_frac_par` / `_perp` (fraction inside the beam too), the line-of-sight angle and the beam angle.
+- Beaming: `beam_direction` = None (default: occultation only), `'par'` (beam along the motion: angle to the line of sight ≤ `beam_deg`), `'perp'` (perpendicular to it: |angle − 90°| ≤ `beam_deg`) or `'both'`; `beam_deg` (default 60°) is the half-width. Beaming never changes the fit or the synthetic spectrum (which leaves out only the parts behind the star); it decides what reaches the observer, to judge which plasma mode or polarisation could be seen.
 
 **(2) `loop3D_DS_search.py`**
 
@@ -134,26 +152,32 @@ Grid settings in the searches can be written three ways:
 - For `nup` it also reports:
   - the speed the observed ridge needs, v_req(ν);
   - the fast-mode shock limits: M_f ≥ 1 over the whole band needs B0 ≤ B0_crit (with V_fast) or B0 ≤ B0_crit,|| (with V_fast,|| = max(V_a, C_s)).
-- Filters:
-  - VCA3 loops: rejected if misaligned by more than `max_misalign`;
-  - all placements: rejected if less than `min_visible_frac` of the emitting segment is visible (not behind the star). `all_fits.csv` also lists `beam_par_frac` and `beam_perp_frac` (diagnostic, with `beam_deg`), `los_med_deg` and `beam_angle_med_deg`.
-- For `dipole`, `VCA3` and `open`, lat, lon and tilt do not change the track (tilt is not used for `open`) (the corona is spherically symmetric). They decide only what the observer receives: occultation and the beaming diagnostic. For `user` fields the traced line changes with (lat, lon), so each placement is fitted on its own; `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
+- Two layers, emission then propagation:
+  - **Layer 1, emission** (`relevant_fits.csv`, `irrelevant_fits.csv`): one row per fit (`fit_id`) × mode. For `dipole`, `VCA3` and `open` the fit does not depend on lat, lon or tilt (the corona is spherically symmetric), so it has no placement columns. For `user` fields the traced line changes with (lat, lon), so each placement is its own fit (with lat, lon, tilt); `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
+  - **Layer 2, observability** (`relevant_obs[_<pattern>].csv`, `irrelevant_obs[_<pattern>].csv`): each band-covering fit at every placement: `fit_id`, `fit_rank` (its rank in layer 1), `lat`, `lon`, `tilt`, `tilt_baseline`, `obs_seg_frac` (fraction of the emitting segment not behind the star and, with `beam_direction`, inside the beam), `seen` (`obs_seg_frac` ≥ `min_obs_seg_frac`), `los_med_deg`, `beam_angle_med_deg`. "relevant" rows belong to fits in `relevant_fits.csv`.
+  - With `beam_direction='both'`, layer 2 and everything after it run as two separate studies in `outdir/par/` and `outdir/perp/`, identical to two runs with `'par'` and `'perp'`.
+  - With several placements the search prints a NOTE: lat/lon/tilt change only what reaches the observer, and a rigid turn of (lat, lon, tilt) about the line of sight is degenerate (on the limb meridian, lat alone). The grid is kept for occultation (and beaming).
+- Picks (plotted, and `best_per_progen-mode.csv`): the best-ranked fits that are seen at one placement at least and, for VCA3, have a median strand-to-field misalignment ≤ `max_misalign` (the drawn semi-ellipse is not a field line; the cut allows realistic departures from the VCA3 field). Their figures use the placement with the largest `obs_seg_frac`. `plot_T_extra` picks ignore the misalignment cut.
 - **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
+- Fit tables (both searches): one row per grid point × progenitor mode (columns `mode`, `score`, `chi2`, `B0`, `B0_lo`, `B0_hi`, `vmed`, `B0_at_edge`, then the grid values), ranked by score. `relevant_fits.csv` holds the best `relevant_frac` (default 0.1) of the fits that cover the band; `irrelevant_fits.csv` holds the rest, including the grid points that never cover the band (empty fit columns). The ranking ignores the observability and misalignment cuts (`misalign_med` is in the table; observability is in layer 2). In constant mode χ² does not depend on B0, so its `B0` columns carry no information.
+- `best_mode=None` (default): the plotted best models are the best scores of any mode; `best_mode='fast'` (or another mode) plots only that progenitor's best fits.
+- `n_proc` runs the grid scan on several processes (one loop geometry per job; 1 = serial, None = all cores). The 1D search has the same setting (one grid point per job).
+- `field_model` may be a list, e.g. `['open','VCA3']`. Each model is searched with its own grids into `outdir/<field_model>/` (all its tables and figures), and `outdir` gets the combined `relevant_fits.csv` (all models ranked together, with a `field_model` column) and `best_per_progen-mode.csv` (one row per model and mode).
 - Outputs:
-  - `all_fits.csv`, `best_per_mode.csv`, `shock_check.csv`;
+  - `relevant_fits.csv`, `irrelevant_fits.csv` (layer 1), `relevant_obs[_<pattern>].csv`, `irrelevant_obs[_<pattern>].csv` (layer 2), and per study `best_per_progen-mode.csv`, `shock_check.csv`;
   - `best_*` `_DS`, `_key`, `_Bfield` and `_speeds_mach`, and `likely_*` `_emiss-reg_3D` and `_emiss-reg_2Dproj` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
 
 **(3a) `radial1D_DS_model.py`**
 
 - One track per (B model, B0) for one corona, cos θ and mode.
-- Outputs: `_DS.png`, `_key_*.png` (one per B model and B0), `_tracks.csv`, `_summary.json`; `_profiles_*.png` with `extra_plots=True`.
+- Outputs: `_DS.png`, `_key.png`, `_tracks.csv`, `_summary.json`; `_profiles.png` with `extra_plots=True`. With several B models or B0 values, `outdir` keeps the combined `_DS.png` (all tracks), `_tracks.csv` and `_summary.json`, and each model gets a subfolder (e.g. `dipole_L_B_0.35_B0_920_G/`) with its own `_DS`, `_key` and `_profiles`.
 
 **(3b) `radial1D_DS_search.py`**
 
-- Scans B model × L_B (× alpha, open_closed_ratio where used) × T × n0 × ppf × harmonic × cos θ, fitting B0 for each mode.
+- Scans B model × L_B (× alpha, open_closed_ratio where used) × T × n0 × ppf × harmonic × cos θ, fitting B0 for each mode. With several `B_models`, each model is searched into `outdir/<B_model>/`, and `outdir` gets the combined `relevant_fits.csv` and `best_per_progen-mode.csv`.
 - Default score: `drift_beta` = √(((drift − drift_obs)/drift_tol)² + ((β − β_obs)/β_err)²), as in `stellar_MHD_par_search.py`. `chi2` is also available.
 - Outputs:
-  - `all_fits.csv`, `best_per_mode.csv`, `best_per_cos_theta.csv`;
+  - `relevant_fits.csv`, `irrelevant_fits.csv`, `best_per_progen-mode.csv`, `best_per_cos_theta.csv`;
   - `best_score_vs_cos_theta.png`;
   - `_DS`, `_key` and `_speeds_mach` figures and JSON for the top `n_best_plots` models and the best model at each cos θ.
 
@@ -209,7 +233,7 @@ The pipeline was built from earlier, unreleased scripts (October–November 2026
 
 ## Notes and limitations
 
-- **lat, lon and tilt do not change the drift for `dipole`, `VCA3` and `open`.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star (and the beaming diagnostic, `beam_deg`).
+- **lat, lon and tilt do not change the drift for `dipole`, `VCA3` and `open`.** The corona is spherically symmetric and both field models are placed relative to the footpoints. So B along the loop, the misalignment and the track are the same at any placement. In the 3D codes the placement matters only through what the observer receives: occultation by the star and, with `beam_direction`, beaming (layer 2).
 - **Temperature.** With `T_profile='user'`, the searches run the single T(h) you supply. To scan temperatures, either run several parameter files or use `'isothermal'` with `T_grid`.
 - **What B0 means depends on the model.**
   - 3D `dipole`: |B| at the footpoints.
@@ -226,7 +250,7 @@ Current state (2026-12-16):
 
 - 3D loops (dipole, VCA3, an open flux tube with B ∝ r^−q, or a field line traced through a user field B(r, θ, φ)) and 1D radial strands (open, dipole, power-law, open + closed, multipole or user B(h)).
 - Isothermal or user T(h) corona, seven progenitor modes, ν_p / ν_B / ν_UH emission at any harmonic.
-- Occultation by the star is applied; beaming (along or perpendicular to the motion) is a diagnostic only.
+- Occultation and beaming (along or perpendicular to the motion) decide what reaches the observer, not the fit or the synthetic spectrum.
 
 Open items, not yet in the model:
 

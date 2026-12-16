@@ -18,7 +18,7 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # ---- density
 # n0_grid     : TOTAL base electron densities [cm^-3] (tuple -> log grid);  ppf_grid : plane-parallel (AR) fractions.
 # ---- radial field B(h)
-# B_models    : list of field models; h = radial height above the photosphere [R*], r = 1 + h, q = 1 + h/L_B:
+# B_models    : list of field models (several -> one subfolder each in outdir, combined tables in outdir); h = radial height above the photosphere [R*], r = 1 + h, q = 1 + h/L_B:
 #               'open'        B0 r^-2                  radial open field: L_B = 1 by construction (L_B_grid ignored)
 #               'dipole'      B0 q^-3                  AR (closed) field; Aschwanden's B_foot (1+h/h_D)^-3
 #               'powerlaw'    B0 q^-alpha, alpha > 0   any other fall-off (e.g. alpha=2 for an open-like q^-2)
@@ -44,16 +44,20 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # ---- observed ridge and scoring
 # obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s : observed ridge.
 # n_nu        : frequencies on which model and observed ridge are compared.
+# n_proc      : processes for the grid scan (one grid point per job): 1 -> serial, None -> all cores.
 # score       : 'drift_beta' (as stellar_MHD_par_search.py: sqrt(((drift-drift_obs)/drift_tol)^2+((beta-beta_obs)/beta_err)^2))
 #               or 'chi2' (mean ((t_model-t_obs)/sigma)^2 over the band). score<=1 = acceptable.
 # drift_tol   : mean-drift tolerance [MHz/s] for 'drift_beta'.
 # ---- outputs
-# best_mode   : mode whose ranking picks the plotted models.
+# best_mode   : None -> the plotted models are the best scores of any progenitor mode; or a mode (e.g. 'fast',
+#               'constant') to plot only that progenitor's best fits. The tables always rank all modes.
+# relevant_frac: fraction of the band-covering fits (grid point x mode, best score first) saved in relevant_fits.csv;
+#               the rest, and the fits that do not cover the band, go to irrelevant_fits.csv.
 # n_best_plots: plot the n best models; plot_best_per_cos_theta : also the best model at every cos(theta).
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s: synthetic ridge width [s].
+# ridge_fwhm_s: FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
@@ -116,10 +120,12 @@ nu_ref=812.0                    # [MHz]
 sigma_floor_s=5.0               # minimum timing uncertainty [s]
 n_nu=181                        # comparison frequencies
 score='drift_beta'              # 'drift_beta' or 'chi2'; <=1 acceptable
+n_proc=1                        # 1 serial; None all cores
 drift_tol=0.25                  # [MHz/s], for 'drift_beta'
 
 ########### outputs ###########
-best_mode='fast'                # ranks the plotted models
+best_mode=None                  # None: best of any mode; or e.g. 'fast'
+relevant_frac=0.1               # top fraction of fits -> relevant_fits.csv
 n_best_plots=8
 plot_best_per_cos_theta=True
 extra_plots=False               # True: also the older _profiles and _radial figures

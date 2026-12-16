@@ -51,7 +51,7 @@ Settings left out of a copy keep the values here. Plain name=value lines, plus t
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s: synthetic ridge width [s].
+# ridge_fwhm_s: FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
