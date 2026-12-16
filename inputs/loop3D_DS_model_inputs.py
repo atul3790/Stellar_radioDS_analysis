@@ -47,10 +47,20 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               within -90..90 deg. The footpoint order is chosen automatically so that the progenitor runs on the
 #               loop leg NEARER the observer: 'down' falls toward the near footpoint, 'up' rises from it to the top.
 # diam        : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (docs/vca3_geometry.png).
-# aspect      : strand shape: semi-ellipse of half-width a = sin(diam/2), height aspect*a above the chord midpoint (1 = semicircle).
+# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
+#               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
+#                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported).
+#               'traced': a real field line of the AR bundle, started at the seed (strand_phi_deg, strand_rho) in the
+#                 footpoint-1 patch (radius patch_frac*L_B; L_B = source depth d for VCA3, diam for the dipole, whose
+#                 horizontal dipole then sits at depth diam); aspect is not used (the line's own aspect is reported).
+#                 Take the seed from a search's best_per_progen-mode.csv. VCA3 needs diam >= n_sep_min*d.
+#   strand_phi_deg: 'traced': seed azimuth [deg] from the baseline direction away from footpoint 2 (90: north for tilt 0).
+#   strand_rho  : 'traced': seed offset from the patch centre in units of L_B (0..patch_frac).
+#   patch_frac, n_sep_min : 'traced': patch radius / L_B; VCA3 minimum diam / depth.
+# aspect      : strand height ('dipole', VCA3 'classic'): semi-ellipse of half-width a = sin(diam/2), height aspect*a above the chord midpoint (1 = semicircle).
 # B0          : field strength [G] (meaning above).
 # vca_depth   : VCA3 source depth d [R*] (d of the VCA3 source, see Aschwanden 2019); None -> diam/2.
-# vca_twist   : VCA3 twist b [1/R*] = 2*pi*N_twist/L, see Aschwanden 2019; None -> 0.1/d; 0 -> potential.
+# vca_twist   : VCA3 twist in turns N_twist: b = 2*pi*N_twist/L with L = pi*sin(diam/2), Aschwanden 2019; None -> b = 0.1/d; 0 -> potential.
 # n_loop      : points along the loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
 #               'open': trace_rmax is the outer end of the tube [R*].
@@ -128,9 +138,14 @@ lon_deg=90.0
 tilt_deg=10.0                   # baseline axis from the latitude circle, -90..90 [deg]; near leg chosen automatically
 diam=0.5                        # footpoint separation, arc [R*]
 aspect=3.0                      # loop height / half separation
+strand='classic'                # 'classic' or 'traced' (dipole, VCA3)
+strand_phi_deg=0.0              # traced: seed azimuth [deg]
+strand_rho=0.0                  # traced: seed offset / L_B
+patch_frac=0.5                  # traced: patch radius / L_B
+n_sep_min=3.0                   # traced VCA3: min diam / depth
 B0=1060.0                       # [G]: dipole |B| at footpoints; VCA3 source strength; open: |B| on the axis at the surface
 vca_depth=0.25                  # VCA3 source depth [R*]; None -> diam/2
-vca_twist=0.0                   # VCA3 twist b [1/R*]; None -> 0.1/depth; 0 = potential
+vca_twist=0.0                   # VCA3 twist turns N_twist; None -> b = 0.1/depth; 0 = potential
 n_loop=3000                     # points along the loop
 def Br(r,th,ph):
 	# Example (field_model='user'): star-centred dipole along the rotation axis. Edit freely; B0 sets the scale.

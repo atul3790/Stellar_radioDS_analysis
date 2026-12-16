@@ -120,7 +120,7 @@ outdir='ABDor_3D_search'
 
 The template grid scans:
 - footpoint separation 0.1–0.5 R★ and aspect 0.5–10;
-- VCA3 source depth and twist;
+- VCA3 source depth and twist (N_twist = None, i.e. b = 0.1/d, and 0 = potential), with the classic strand (`strand='classic'`: the drawn semi-ellipse);
 - T = 5–15 MK, n0 = 1e10–1e11 cm⁻³, AR fraction 0.5–1;
 - harmonics 1 and 2;
 - for each of these, B0 from 30 G to 5 kG and the modes fast, Alfvén, tube and constant speed.
@@ -138,7 +138,7 @@ The search runs 66,000 fits (one per loop geometry × corona; the template has o
 | fast | 0.097 | 1061 G | VCA3 sep 0.5, aspect 3, depth 0.25, potential; 5 MK, n0 2.0e10, AR fraction 1 |
 | Alfvén | 0.082 | 1117 G | same |
 | tube | 0.53 | 441 G | n0 1.3e10 |
-| constant | 3.1 | — | 1.8 Mm/s; depth 0.125, n0 1.3e10, AR fraction 0.5 |
+| constant | 3.1 | not constrained | 1.8 Mm/s; depth 0.125, n0 1.3e10, AR fraction 0.5 |
 
 A score ≤ 1 is acceptable. The fast-mode shock check gives B0_crit ≈ 896 G: the fast-mode Mach number exceeds 1 over the whole band only if B0 is below that. The best-fit B0 of 1061 G is above it, so at the best fit the source is not a shock everywhere along the band. With the fast speed along B, max(V_a, C_s), the limit B0_crit,|| is nearly the same (≈ 901 G). `best_speeds_mach.png` shows both.
 
@@ -147,8 +147,30 @@ Outputs are in `ABDor_3D_search/`:
 - layer 2: `relevant_obs.csv` and `irrelevant_obs.csv` (each band-covering fit at each placement: `obs_seg_frac`, `seen`);
 - `best_per_progen-mode.csv`, `shock_check.csv`;
 - the `best_*` figures (`_DS`, `_key`, `_Bfield`, `_speeds_mach`) and JSON, the emission-region figures `likely_emiss-reg_3D.png` and `likely_emiss-reg_2Dproj.png`, and `best_T10_*` (`likely_T10_*`) for the best model at 10 MK (`plot_T_extra`).
-- With `best_mode=None` the plotted best model is the best score of any mode, here Alfvén (χ² 0.082). The best 10 MK model is a constant-speed source on an aspect-10 loop with a 77° misalignment, so the hot corona is disfavoured. Set `best_mode='fast'` to plot only fast-mode fits.
+- With `best_mode=None` the plotted best model is the best score of any mode, here Alfvén (χ² 0.082). The best 10 MK model is a constant-speed source (6.3 Mm/s, χ² 0.091) on an aspect-10 loop with a 71° misalignment, so the hot corona is disfavoured. Its figures draw ν_B, ν_UH, |B|, V_a and V_fast as bands over the explored 30–5000 G, since with ν_p emission a constant speed leaves B unconstrained.
+
+![constant-speed pick: B-dependent curves as bands over the explored B0](docs/example/3D_search_constant_key.png)
+
+- Each fit row also gives the field the data actually constrain, on the emitting segment at the best B0: for the Alfvén pick |B| = 29–234 G (median 82 G) and ν_p/ν_B = 1.5–6.7, so plasma emission dominates over the gyrofrequency along the whole segment. Set `best_mode='fast'` to plot only fast-mode fits.
 - With `lat_grid`, `lon_grid`, `tilt_grid` lists and `beam_direction='both'`, the layer-2 tables become `*_obs_par.csv` and `*_obs_perp.csv` in `ABDor_3D_search/par/` and `perp/`, each with its own picks; layer 1 is unchanged.
+
+### 3b. Traced strands (`strand='traced'`)
+
+The same search with patch-sampled field lines in place of the drawn semi-ellipse, added to the parameter file:
+
+```python
+strand='traced'
+diam_grid=[0.3,0.5,0.7,1.0]
+n_proc=4
+```
+
+- With `n_sep_min=3`, 8 of the 16 (diam, depth) pairs are skipped (diam < 3 d: the two polarities would merge), so only depth = 0.25 diam survives.
+- 5 random azimuths per geometry (`strand_seed=0`) give strands for 16 of the 160 (geometry, aspect) targets in 27 s: potential lines reach aspect 1–4 inside the patches, while the default twist b = 0.1/d closes inside the far patch only at aspect ~1.
+- Of 5,280 fits, 79 cross the band, all seen and field-aligned (misalignment 0).
+- Best: fast mode, χ² 0.009 at B0 = 1117 G, sep 0.7 R★ (40°), d = 0.175 R★, potential, aspect 3.0 (apex 0.97 R★), 5 MK, n0 2.0e10, AR fraction 1. The strand starts at φ = 28°, ρ = 0.22 L_B in patch 1; |B| on the emitting segment is 27–212 G and ν_p/ν_B = 1.7–7.4. Alfvén reaches χ² 0.17 and constant speed 0.14 (3.3 Mm/s).
+- `best_Bfield.png` shows the AR bundle (lines from patch 1 that land in patch 2) with both patches outlined.
+
+![traced strand in its AR bundle](docs/example/3D_search_traced_Bfield.png)
 
 ## 4. Compare a 1D radial model
 

@@ -34,10 +34,31 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               segment: occultation by the star and, with beam_direction, beaming (layer 2, min_obs_seg_frac).
 # diam_grid   : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (AR-sized: <= ~0.5).
 #               Geometry sketch: docs/vca3_geometry.png (README, 'VCA3 geometry').
-# aspect_grid : strand shape: semi-ellipse of half-width a = sin(diam/2) and height aspect*a above the chord midpoint.
+# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
+#               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
+#                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported and
+#                 cut at max_misalign).
+#               'traced': a real field line of the AR bundle. Each footpoint has a patch of radius patch_frac*L_B
+#                 (L_B = AR field scale = source depth d for VCA3; for the dipole L_B = diam, i.e. a horizontal dipole
+#                 at depth diam whose surface B_r peaks are the footpoints). Lines start in patch 1 at n_strands random
+#                 azimuths phi; for each aspect (target apex radius cos(diam/2) + aspect*sin(diam/2)) the offset rho
+#                 that reaches it is solved; only lines that land inside patch 2 count. Misalignment 0 by construction.
+#                 VCA3 geometries with diam < n_sep_min*d are skipped (the source patches would merge). A VCA3 line
+#                 that never closes in patch 2 is dropped (VCA3 B_theta ~ 1/cos(theta) diverges near the other
+#                 source's equatorial plane for twisted fields).
+# patch_frac  : 'traced': footpoint patch radius in units of L_B (0.5: B_r >= 0.72 of its peak for VCA3).
+# n_sep_min   : 'traced' VCA3: minimum footpoint separation in units of d (3: the other source adds <= ~12% at a footpoint).
+# n_strands   : 'traced': random azimuths per (diam, depth, N_twist) (a cheap Monte Carlo over the patch).
+# strand_seed : 'traced': random seed of the azimuths (int: reproducible; None: new draws every run).
+# strand_dchi2: 'traced': layer 1 keeps the best-scoring strand of each geometry x corona; at each placement layer 2
+#               takes, among the strands within strand_dchi2 of that score, the one with the largest obs_seg_frac.
+# aspect_grid : strand height ('dipole', 'VCA3'): apex height aspect*a above the chord midpoint, a = sin(diam/2)
+#               (classic: a semi-ellipse of half-width a; traced: the target apex of the traced line).
 # B0_grid     : field strengths [G] scanned in every fit (tuple -> log grid).
 # depth_frac  : VCA3 source depth d = min(depth_frac*diam, depth_max) [R*]: d of the VCA3 source, see Aschwanden 2019 [VCA3 only].
-# twist_grid  : VCA3 twist b [1/R*] = 2*pi*N_twist/L, see Aschwanden 2019; None -> b = 0.1/d, 0.0 -> potential [VCA3 only].
+# Ntwist_grid : VCA3 twist in turns N_twist over the loop: b = 2*pi*N_twist/L [1/R*] with L = pi*sin(diam/2) (the
+#               semicircle over the footpoints), Aschwanden 2019; None -> b = 0.1/d (default), 0.0 -> potential [VCA3 only].
+#               The tables give N_twist, b and Ntwist_strand = b*L_strand/(2*pi) (turns along the actual strand).
 # max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
 # n_loop      : points along each loop.
 # trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
@@ -48,6 +69,10 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements).
 # ---- progenitor and emission
 # modes       : progenitor modes to fit: 'fast','fast_par','alfven','tube','kink','sausage','constant' (best constant speed).
+#               With relation 'nup' a constant speed leaves B out of the fit: its B0 columns are empty and its figures
+#               show B-dependent curves as bands over B0_grid. Tables: one row per fit x mode ('progen_mode'), and in
+#               best_per_progen-mode.csv / pick JSON wide columns '<mode>-mode_<key>' (e.g. fast-mode_B0); each fit also
+#               gives |B|, V_A and nu_p/nu_B on the emitting segment (B_emit_*, VA_emit_med, nup_nuB_*). All columns: README.
 #               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # rho_ratio, B_ratio, eta : kink/sausage external medium (as in stellar_atmos.mode_speed).
 # direction   : 'down' (apex -> footpoint, positive drift) or 'up' (footpoint -> apex).
@@ -119,10 +144,16 @@ lon_grid=90.0
 tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
 diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc length in R*
 aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation
+strand='classic'                # 'classic' (dipole line / VCA3 semi-ellipse) or 'traced' (patch-sampled field lines)
+patch_frac=0.5                  # traced: patch radius / L_B
+n_sep_min=3.0                   # traced VCA3: min diam / depth
+n_strands=5                     # traced: random azimuths per geometry
+strand_seed=0                   # traced: random seed (None: new draws)
+strand_dchi2=0.1                # traced: score window for the layer-2 strand choice
 B0_grid=(30.0,5000.0,100)       # [G], fitted; tuple -> log grid
 depth_frac=[0.25,0.5]           # VCA3 source depth / diam
 depth_max=0.9                   # VCA3 depth cap [R*]
-twist_grid=[None,0.0]           # VCA3: None -> 0.1/depth; 0 = potential
+Ntwist_grid=[None,0.0]          # VCA3 twist turns; None -> b = 0.1/depth; 0 = potential
 max_misalign=30.0               # VCA3: max median strand-field angle [deg]
 n_loop=3000                     # points along each loop
 def Br(r,th,ph):

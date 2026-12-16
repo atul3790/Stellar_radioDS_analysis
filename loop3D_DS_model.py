@@ -39,7 +39,7 @@ def run_model(P):
 	os.makedirs(P['outdir'],exist_ok=True);tag=os.path.join(P['outdir'],P['out_tag'])
 	star=dict(Mstar=P['Mstar'],Rstar=P['Rstar'],mu=P['mu']);skw=dict(mu=P['mu'],mu_e=P['mu_e'],rho_ratio=P['rho_ratio'],B_ratio=P['B_ratio'],eta=P['eta'])
 	Rstar_Mm=P['Rstar']*695.7;obs=obs_from_settings(P)
-	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'],open_diam_Mm=P['open_diam_Mm'],open_q=P['open_q'],open_strand=P['open_strand'],Rstar_Mm=Rstar_Mm)
+	loop=build_loop(P['field_model'],P['lat_deg'],P['lon_deg'],P['tilt_deg'],P['diam'],P['aspect'],P['B0'],P['vca_depth'],P['vca_twist'],P['n_loop'],near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],strand=P['strand'],strand_seed=(P['strand_phi_deg'],P['strand_rho']),patch_frac=P['patch_frac'],n_sep_min=P['n_sep_min'],trace_rmax=P['trace_rmax'],open_diam_Mm=P['open_diam_Mm'],open_q=P['open_q'],open_strand=P['open_strand'],Rstar_Mm=Rstar_Mm)
 	pa=loop_path(loop,P['direction'],Rstar_Mm)
 	Tf=T_setup(P);Tp=temperature(pa['h'],P['T_MK'],Tf);TM=P['T_MK'] if Tf is None else 'user'
 	ne=ne_profile(pa['h'],P['T_MK'],P['n0'],P['ppf'],**star,T_func=Tf);nu=emitted_frequency(ne,pa['Bmag'],P['relation'],P['harmonic'])
@@ -54,8 +54,8 @@ def run_model(P):
 	elif P['field_model']=='user':
 		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {P['lat_deg']:g}, lon {P['lon_deg']:g} ("+(f"closed: sep {loop['diam']:.3g} R$_\\star$, aspect {loop['aspect']:.3g}" if loop['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+f"), $B_0$={P['B0']:g} G at the footpoint"
 	else:
-		fl=P['field_model']+(' (d=%.2f R$_\\star$, b=%g)'%(loop['depth'],loop['b']) if P['field_model']=='VCA3' else ' (dipole depth %.3f R$_\\star$)'%loop['depth'])
-		geo=f"{fl}, AR lat {P['lat_deg']:g}, lon {P['lon_deg']:g}, tilt {P['tilt_deg']:g} deg (near leg), sep {P['diam']:g} R$_\\star$, aspect {P['aspect']:g}, $B_0$={P['B0']:g} G"
+		fl=P['field_model']+(' (d=%.2f R$_\\star$, N$_{tw}$=%s, b=%.3g)'%(loop['depth'],'0.1/d' if P['vca_twist'] is None else '%g'%P['vca_twist'],loop['b']) if P['field_model']=='VCA3' else ' (dipole depth %.3f R$_\\star$)'%loop['depth'])
+		geo=f"{fl}, AR lat {P['lat_deg']:g}, lon {P['lon_deg']:g}, tilt {P['tilt_deg']:g} deg (near leg), sep {P['diam']:g} R$_\\star$, aspect {loop['aspect']:.3g}{' (traced strand)' if P['field_model'] in ('dipole','VCA3') and P['strand']=='traced' else ''}, $B_0$={P['B0']:g} G"
 	ttl=(f"{P['star_name']}: {geo}\n"
 		f"{T_label(TM,Tp)}, $n_{{e,0}}$={P['n0']:.2e} cm$^{{-3}}$, AR fraction {P['ppf']:g}; {P['mode']} progenitor"+(f" ({P['const_speed']:g} Mm/s)" if P['mode']=='constant' else '')+f", {P['direction']}; {P['harmonic']:g}x{P['relation']}")
 	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(loop['h'])-1);bms=beam_patterns(P['beam_direction'],P['beam_deg']);ob=observability(loop['xyz'][ii],loop['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'],P['beam_deg'] if bms else None)
@@ -72,7 +72,7 @@ def run_model(P):
 		plot_radial_diagnostics(pa['h'],ne,pa['Bmag']/P['B0'],P['B0'],P['B0'],(tr['h'][0],tr['h'][-1]),bnd,tag+'_radial.png',tag+'_radial_UH.png',ttl,P['field_model'],Rstar_Mm,P['harmonic'])
 	pd.DataFrame({k:tr[k] for k in ('t','nu','s','h','ne','B','T','v','seen','obs_par','obs_perp') if k in tr}).rename(columns=dict(t='t_s',nu='nu_MHz',s='s_Mm',h='h_Rstar',ne='ne_cm3',B='B_G',T='T_MK',v='v_Mm_s',seen='visible')).to_csv(tag+'_track.csv',index=False)
 	summ=dict(settings={k:P[k] for k in P if k not in ('basedir',)},tilt_baseline_deg=float(loop['tilt_baseline']),T_path_range_MK=[float(tr['T'].min()),float(tr['T'].max())],loop_depth_Rstar=float(loop['depth']),loop_b=float(loop['b']) if np.isfinite(loop['b']) else None,
-		apex_h_Rstar=float(loop['h'].max()),loop_length_Mm=float(loop['s'][-1]*Rstar_Mm),misalign_median_deg=float(np.median(loop['misalign'])),
+		apex_h_Rstar=float(loop['h'].max()),loop_length_Mm=float(loop['s'][-1]*Rstar_Mm),misalign_median_deg=float(np.median(loop['misalign'])),aspect_strand=float(loop['aspect']),strand=loop['strand'],Ntwist_strand=float(loop['Ntwist_strand']),
 		duration_s=tr['duration'],mean_drift_MHz_s=tr['mean_drift'],beta=tr['beta'],h_start_Rstar=float(tr['h'][0]),h_end_Rstar=float(tr['h'][-1]),
 		path_Mm=float(tr['s'][-1]),v_min_med_max_Mm_s=[float(f(tr['v'])) for f in (np.min,np.median,np.max)],B_range_G=[float(tr['B'].min()),float(tr['B'].max())],
 		**{'emitting_obs_seg_frac'+('_'+b if b else ''):float((tr['obs_'+b] if b else tr['seen']).mean()) for b in [None]+bms},

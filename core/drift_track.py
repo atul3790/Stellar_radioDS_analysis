@@ -9,13 +9,14 @@ direction of motion with the emitted frequency nu(s) and speed v(s) along it, an
 Observed ridge: t(nu) = C + A (nu/nu_ref)^beta with t(nu_start)=t_start and t(nu_end)=t_end.
 Timing uncertainty sigma(nu) = half-width of the beta +/- beta_err band, floored at sigma_floor.
 
-Importable: grid, obs_from_settings, observed_t, observed_sigma, fit_powerlaw, path_track, fit_path_grid, split_fits.
+Importable: grid, obs_from_settings, observed_t, observed_sigma, fit_powerlaw, path_track, fit_path_grid, split_fits,
+mode_columns, wide_names, FIT_KEYS.
 """
 import os
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize_scalar
-from stellar_atmos import mode_speed,emitted_frequency,mu0,mp
+from stellar_atmos import mode_speed,emitted_frequency,mu0,mp,nu_p,nu_B
 
 def grid(spec,log=False):
 	"""Scan values from a setting: scalar -> [v]; list -> as given; tuple (lo,hi,n) -> n values (geometric if log)."""
@@ -93,7 +94,9 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 	       'drift_beta' = sqrt(((drift-drift_obs)/drift_tol)^2+((beta-beta_obs)/beta_err)^2).
 	speed_kw: mu, mu_e, rho_ratio, B_ratio, eta for stellar_atmos.mode_speed.
 	Returns None if nu_grid is not covered (for any B0), else dict with path info and, per mode,
-	score, chi2, B0, B0_ok (B0 range with score<=1), edge (best B0 on the grid edge), v_med, t (on nu_grid);
+	score, chi2, B0, B0_ok (B0 range with score<=1), edge (best B0 on the grid edge), v_med, t (on nu_grid), and on the
+	emitting segment at the best B0: B_emit (min, median, max |B| [G]), VA_med [Mm/s], nupnuB (min, median, max nu_p/nu_B)
+	('constant' with 'nup': B does not enter, so B0, B0_ok, edge and these are NaN);
 	for relation 'nup' also v_req (speed the observed ridge needs) and the fast-mode shock limits B0_crit (v_fast =
 	sqrt(v_A^2+c_s^2)) and B0_crit_par (v_fast = max(v_A, c_s)); T on nu_grid."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
@@ -133,10 +136,13 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 			v=mode_speed(m,Bg,NEg,TG,**kw);vm=0.5*(v[:,1:]+v[:,:-1])
 			tm=t_obs[0]+np.concatenate([np.zeros((len(B0s),1)),np.cumsum(np.diff(Sg,axis=1)/vm,axis=1)],axis=1)
 		c2=chi(tm);sc=c2 if score=='chi2' else np.array([db(t,nu_grid) for t in tm])
-		j=int(np.argmin(sc));ok=B0s[sc<=1]
+		j=int(np.argmin(sc));ok=B0s[sc<=1];Bj=np.abs(Bg[j]);r=nu_p(NEg[j])/np.where(Bj>0,nu_B(Bj),np.nan)
 		out[m]=dict(score=float(sc[j]),chi2=float(c2[j]),B0=float(B0s[j]),t=tm[j],edge=bool(m!='constant' and len(B0s)>1 and j in (0,len(B0s)-1)),
 			B0_ok=(float(ok.min()),float(ok.max())) if len(ok) else (np.nan,np.nan),
-			v_med=float(np.median(dS[j,-1]/(tm[j,-1]-tm[j,0]) if m=='constant' else mode_speed(m,Bg[j],NEg[j],TG[j],**kw))))
+			v_med=float(np.median(dS[j,-1]/(tm[j,-1]-tm[j,0]) if m=='constant' else mode_speed(m,Bg[j],NEg[j],TG[j],**kw))),
+			B_emit=(float(Bj.min()),float(np.median(Bj)),float(Bj.max())),VA_med=float(np.median(mode_speed('alfven',Bg[j],NEg[j],TG[j],**kw))),
+			nupnuB=(float(np.nanmin(r)),float(np.nanmedian(r)),float(np.nanmax(r))))
+		if m=='constant' and relation=='nup':out[m].update(B0=np.nan,B0_ok=(np.nan,np.nan),edge=np.nan,B_emit=(np.nan,)*3,VA_med=np.nan,nupnuB=(np.nan,)*3)
 	out['nu']=nu_grid;out['t_obs']=t_obs;out['sigma']=sig;out['s']=Sg[0];out['ne']=NEg[0];out['B1']=B1g if B1g.ndim==1 else B1g[0];out['T']=TG[0]
 	if relation=='nup':  # speed needed by the observed ridge and the fast-mode shock limit
 		v_req=np.gradient(G[0],t_obs);cs=mode_speed('fast',0*G[1],G[1],G[3],**kw)
@@ -146,13 +152,24 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 		out['B0_crit_par']=float(np.min(v_req*k)) if np.all(v_req>=cs) else 0.0  # M_f >= 1 with v_fast = max(v_A, c_s)
 	return out
 
+FIT_KEYS=['score','chi2','B0','B0_lo','B0_hi','vmed','B0_at_edge','B_emit_min','B_emit_med','B_emit_max','VA_emit_med','nup_nuB_min','nup_nuB_med','nup_nuB_max']
+
+def mode_columns(q,m):
+	"""Per-mode fit result q (fit_path_grid output[m]) -> dict of the internal columns <m>_<key> (keys FIT_KEYS)."""
+	return {m+'_'+k:v for k,v in zip(FIT_KEYS,[q['score'],q['chi2'],q['B0'],*q['B0_ok'],q['v_med'],q['edge'],*q['B_emit'],q['VA_med'],*q['nupnuB']])}
+
+def wide_names(d,modes):
+	"""Rename the internal per-mode columns <m>_<key> of a DataFrame or dict to the saved names <m>-mode_<key>."""
+	R={m+'_'+k:m+'-mode_'+k for m in modes for k in FIT_KEYS}
+	return d.rename(columns=R) if isinstance(d,pd.DataFrame) else {R.get(k,k):v for k,v in d.items()}
+
 def split_fits(df,modes,outdir,frac=0.1):
 	"""Search table df (one row per grid point, per-mode columns <mode>_score, ...) -> long table, one row per grid point
 	x mode, ranked by score (best first). The best frac of the rows that cover the band go to outdir/relevant_fits.csv, the
 	rest (also the rows that do not cover the band) to outdir/irrelevant_fits.csv. Returns the long table; its columns
 	'row' (index in df) and 'relevant' are not saved."""
-	K=['score','chi2','B0','B0_lo','B0_hi','vmed','B0_at_edge'];base=df.drop(columns=[m+'_'+k for m in modes for k in K],errors='ignore')
-	L=pd.concat([pd.DataFrame({'mode':m,**{k:df.get(m+'_'+k) for k in K}},index=df.index).join(base).assign(row=df.index) for m in modes],ignore_index=True)
+	K=FIT_KEYS;base=df.drop(columns=[m+'_'+k for m in modes for k in K],errors='ignore')
+	L=pd.concat([pd.DataFrame({'progen_mode':m,**{k:df.get(m+'_'+k) for k in K}},index=df.index).join(base).assign(row=df.index) for m in modes],ignore_index=True)
 	L=L.sort_values('score',na_position='last',kind='stable').reset_index(drop=True);n=int(np.ceil(frac*L.score.notna().sum()));L['relevant']=L.index<n
 	L.iloc[:n].drop(columns=['row','relevant']).to_csv(os.path.join(outdir,'relevant_fits.csv'),index=False)
 	L.iloc[n:].drop(columns=['row','relevant']).to_csv(os.path.join(outdir,'irrelevant_fits.csv'),index=False)

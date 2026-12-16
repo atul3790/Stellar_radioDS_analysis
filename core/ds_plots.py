@@ -68,27 +68,33 @@ def _htk(h,s2h,h2s,s,n=5,gap=0.12):
 	return kept
 
 @fonts
-def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=None,prog_label='progenitor'):
+def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=None,prog_label='progenitor',B_range=None):
 	"""Key figure along the whole progenitor path, x = path coordinate s [Mm] (bottom) and radial height h [R*] (top);
 	h(s) must be monotonic (true for both 3D loop legs and the 1D strand). The emitting part (the track) is shaded.
 	(a) nu_p, nu_B, nu_UH and the emitted frequency harmonic x relation, with the observed band;
 	(b) n_e (left axis) and |B| (right axis); (c) progenitor speed with V_a, V_fast = sqrt(V_a^2+C_s^2) and C_s; (d) t-nu track over the observed ridge.
 	path: dict h [R*], s [Mm], ne [cm^-3], B [G], T [MK] (array or scalar), v [Mm/s] in the order of motion.
-	tr: track dict from path_track, carrying h (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath."""
+	tr: track dict from path_track, carrying h (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath.
+	B_range=(B0_lo, B0_hi): path['B'] is |B| for B0 = 1 and B is not constrained (constant speed with nu_p): every
+	B-dependent curve (nu_B, nu_UH, |B|, V_a, V_fast) is drawn as a band over that B0 range."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
 	h,s,ne,B=(np.asarray(path[k],float) for k in ('h','s','ne','B'));T=np.broadcast_to(np.asarray(path['T'],float),h.shape)
-	fp,fB=nu_p(ne),gyro_MHz_G*np.abs(B);fU=np.sqrt(fp**2+fB**2);fe=harmonic*{'nup':fp,'nuB':fB,'nuUH':fU}[relation]
-	va=mode_speed('alfven',B,ne,T,**kw);cs=mode_speed('fast',0*B,ne,T,**kw);oh,os_=np.argsort(h),np.argsort(s)
+	R=np.array(B_range if B_range else (1.0,1.0),float)[:,None]  # B0 scale(s): one curve, or a band over the B0 range
+	fp=nu_p(ne);fB=gyro_MHz_G*np.abs(B)*R;fU=np.sqrt(fp**2+fB**2);fe=harmonic*{'nup':fp,'nuB':fB[0],'nuUH':fU[0]}[relation]
+	va=mode_speed('alfven',B*R,ne,T,**kw);cs=mode_speed('fast',0*B,ne,T,**kw);oh,os_=np.argsort(h),np.argsort(s)
+	def cv(ax,x,y,fmt,label,**k):  # line, or band between the B0 limits
+		if B_range:ax.fill_between(x,y[0],y[1],color=k.get('color',fmt[0] if fmt[0] in 'bmkr' else 'C1'),alpha=0.3,lw=0,label=label+' ($B_0$ %.0f-%.0f G)'%tuple(B_range))
+		else:ax.plot(x,y[0],fmt,label=label,**k)
 	h2s=lambda x:np.interp(x,h[oh],s[oh]);s2h=lambda x:np.interp(x,s[os_],h[os_]);sb=(h2s(tr['h'][0]),h2s(tr['h'][-1]))  # track s starts at 0 (path_track): place the span by height
 	fig,ax=plt.subplots(2,2,figsize=(15,11));a,b,c,d=ax.ravel()
-	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');a.plot(s,fB,'b',lw=2,label=r'$\nu_B$');a.plot(s,fU,'m--',lw=1.6,label=r'$\nu_{\rm UH}$')
+	a.plot(s,fp,'k',lw=2,label=r'$\nu_p$');cv(a,s,fB,'b',r'$\nu_B$',lw=2);cv(a,s,fU,'m--',r'$\nu_{\rm UH}$',lw=1.6)
 	if harmonic!=1 or relation!='nup':a.plot(s,fe,'r',lw=1.2,label=r'emitted: %g$\times\nu_{%s}$'%(harmonic,relation[2:]))
 	if obs:a.axhspan(min(obs['nu_start'],obs['nu_end']),max(obs['nu_start'],obs['nu_end']),color='r',alpha=0.12,label='Obs. band')
 	a.set_yscale('log');a.set_ylabel('Frequency (MHz)');a.set_title('(a) Characteristic frequencies',fontsize=FS['label'],pad=12)
-	b.semilogy(s,ne,'k',lw=2,label='$n_e$');b.set_ylabel('$n_e$ (cm$^{-3}$)');bt=b.twinx();bt.semilogy(s,np.abs(B),'b',lw=2,label='|B|');bt.set_ylabel('|B| (G)',color='b');bt.tick_params(axis='y',colors='b')
-	sp=b.axvspan(*sb,color='0.85',zorder=0,label='emitting segment');b.legend(handles=b.lines+bt.lines+[sp],loc='upper center',fontsize=FS['tick']);b.set_title('(b) Field and density',fontsize=FS['label'],pad=12)
-	c.semilogy(s,path['v'],'k',lw=3,label='progenitor');c.semilogy(s,va,'C1-.',lw=1.5,label='$V_a$');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
-	c.semilogy(s,np.sqrt(va**2+cs**2),'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}$');c.set_ylabel('Speed along strand (Mm/s)');c.set_title('(c) Progenitor and MHD speeds',fontsize=FS['label'],pad=12)
+	b.semilogy(s,ne,'k',lw=2,label='$n_e$');b.set_ylabel('$n_e$ (cm$^{-3}$)');bt=b.twinx();cv(bt,s,np.abs(B)*R,'b','|B|',lw=2);bt.set_yscale('log');bt.set_ylabel('|B| (G)',color='b');bt.tick_params(axis='y',colors='b')
+	sp=b.axvspan(*sb,color='0.85',zorder=0,label='emitting segment');b.legend(handles=b.lines+bt.lines+bt.collections+[sp],loc='upper center',fontsize=FS['tick']);b.set_title('(b) Field and density',fontsize=FS['label'],pad=12)
+	c.semilogy(s,path['v'],'k',lw=3,label='progenitor');cv(c,s,va,'-.','$V_a$',lw=1.5,color='C1');c.semilogy(s,cs,'C2:',lw=1.5,label='$C_s$')
+	cv(c,s,np.sqrt(va**2+cs**2),'--',r'$V_{\rm fast}$',color='deepskyblue',lw=2);c.set_ylabel('Speed along strand (Mm/s)');c.set_title('(c) Progenitor and MHD speeds',fontsize=FS['label'],pad=12)
 	for p in (a,b,c):
 		if p is not b:p.axvspan(*sb,color='0.85',zorder=0)
 		p.set_xlabel('Path coordinate s (Mm)');p.grid(alpha=0.25)
@@ -120,22 +126,26 @@ def plot_path_profiles(tr,T_MK,savepath,title='',speed_kw=None,Rstar_Mm=0.96*695
 	fig.suptitle(title);finish(fig);fig.savefig(savepath,dpi=130);plt.close(fig)
 
 @fonts
-def plot_speeds_mach(fit,mode,T_MK,savepath,speed_kw=None):
+def plot_speeds_mach(fit,mode,T_MK,savepath,speed_kw=None,B_range=None):
 	"""Speed the observed ridge needs along the strand vs MHD speeds at the best B0, and the fast Mach number
 	at the best B0 with v_fast = sqrt(v_A^2+c_s^2) (solid) and max(v_A, c_s) (dashed), at B0_crit (solid) and at
 	B0_crit_par (dashed).
-	fit: fit_path_grid output with v_req (relation 'nup')."""
+	fit: fit_path_grid output with v_req (relation 'nup'). B_range=(B0_lo, B0_hi): B not constrained (constant-speed
+	pick): the MHD speeds are bands over that B0 range and the Mach panel shows only the B0_crit curves."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
-	nu,ne,B1=fit['nu'],fit['ne'],fit['B1'];B0=fit[mode]['B0'];B=B0*B1;T_MK=fit.get('T',T_MK)
-	vf=mode_speed('fast',B,ne,T_MK,**kw);va=mode_speed('alfven',B,ne,T_MK,**kw);cs=mode_speed('fast',0*B,ne,T_MK,**kw);vp=np.maximum(va,cs)
+	nu,ne,B1=fit['nu'],fit['ne'],fit['B1'];T_MK=fit.get('T',T_MK);R=np.array(B_range,float)[:,None] if B_range else np.array([[fit[mode]['B0']]]);B0=R[0,0];B=R*B1
+	vf=mode_speed('fast',B,ne,T_MK,**kw);va=mode_speed('alfven',B,ne,T_MK,**kw);cs=mode_speed('fast',0*B1,ne,T_MK,**kw);vp=np.maximum(va,cs)
 	fig,ax=plt.subplots(1,2,figsize=(15,6.2));a,b=ax
-	a.plot(nu,fit['v_req'],'k',lw=2.2,label='req. by the DS drift');a.plot(nu,vf,'--',color='deepskyblue',lw=2,label=r'$V_{\rm fast}=\sqrt{V_a^2+C_s^2}$');a.plot(nu,vp,'-',color='navy',lw=1,label=r'$V_{\rm fast,||}=\max(V_a,C_s)$');a.plot(nu,va,'C1-.',lw=1.5,label='$V_a$')
+	def cv(y,ls,color,label,lw):
+		if B_range:a.fill_between(nu,y[0],y[1],color=color,alpha=0.25,lw=0,label=label)
+		else:a.plot(nu,y[0],ls,color=color,lw=lw,label=label)
+	a.plot(nu,fit['v_req'],'k',lw=2.2,label='req. by the DS drift');cv(vf,'--','deepskyblue',r'$V_{\rm fast}=\sqrt{V_a^2+C_s^2}$',2);cv(vp,'-','navy',r'$V_{\rm fast,||}=\max(V_a,C_s)$',1);cv(va,'-.','C1','$V_a$',1.5)
 	a.plot(nu,cs,'C2:',lw=1.5,label='$C_s$ (T=%s MK)'%('%g'%np.min(T_MK) if np.ptp(T_MK)==0 else '%.3g-%.3g'%(np.min(T_MK),np.max(T_MK))))
 	if 'constant' in fit:a.axhline(fit['constant']['v_med'],color='C3',ls='-.',label='best constant driver')
 	a.set_yscale('log');a.set_xlabel('Emission frequency (MHz)');a.set_ylabel('Speed along strand (Mm/s)');a.grid(alpha=0.3,which='both');a.legend(loc='upper left')
-	a.set_title('Speeds on the emitting path ($B_0$=%.0f G, %s)'%(B0,mode))
+	a.set_title('Speeds on the emitting path (%s)'%('$B_0$ %.0f-%.0f G explored, B not constrained'%tuple(B_range) if B_range else '$B_0$=%.0f G, %s'%(B0,mode)))
 	Bc,Bp=max(fit['B0_crit'],1e-3),max(fit.get('B0_crit_par',0),1e-3)
-	for B0x,m_,ls,c,lab in [(B0,'fast','-','C0',' (best fit)'),(B0,'fast_par','--','C0',' (best fit)'),(Bc,'fast','-','C1',r'$B_{0,crit}$ = %.0f G'),(Bp,'fast_par','--','C2',r'$B_{0,crit,||}$ = %.0f G')]:
+	for B0x,m_,ls,c,lab in ([] if B_range else [(B0,'fast','-','C0',' (best fit)'),(B0,'fast_par','--','C0',' (best fit)')])+[(Bc,'fast','-','C1',r'$B_{0,crit}$ = %.0f G'),(Bp,'fast_par','--','C2',r'$B_{0,crit,||}$ = %.0f G')]:
 		b.plot(nu,fit['v_req']/mode_speed(m_,B0x*B1,ne,T_MK,**kw),ls=ls,color=c,lw=2,label=('$B_0$=%.0f G'%B0x+lab+(r', $V_{\rm fast}$' if m_=='fast' else r', $V_{\rm fast,||}$')) if lab==' (best fit)' else lab%B0x)
 	b.axhline(1,color='k',lw=1);b.set_xlabel('Emission frequency (MHz)');b.set_ylabel(r'$M_f=v_{req}/v_{fast}$');b.grid(alpha=0.3);b.legend(loc='upper right')
 	fig.text(0.5,0.995,r'Note: $B_{0,crit}$ ($B_{0,crit,||}$) is the largest $B_0$ at which $M_f\geq1$ everywhere in the observing band,'+'\n'+r'with $V_{\rm fast}=\sqrt{V_a^2+C_s^2}$ (solid) or $V_{\rm fast,||}=\max(V_a,C_s)$, along B (dashed).',

@@ -36,6 +36,10 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # ---- geometry and progenitor
 # cos_theta_grid : cos of the strand tilt from the radial direction (dh = ds cos(theta)); sets the path length, not v.
 # modes       : progenitor modes fitted: 'fast','fast_par','alfven','tube','kink','sausage','constant' (best constant speed).
+#               With relation 'nup' a constant speed leaves B out of the fit: its B0 columns are empty and its figures
+#               show B-dependent curves as bands over B0_grid. Tables: one row per fit x mode ('progen_mode'), and in
+#               best_per_progen-mode.csv / pick JSON wide columns '<mode>-mode_<key>' (e.g. fast-mode_B0); each fit also
+#               gives |B|, V_A and nu_p/nu_B on the emitting segment (B_emit_*, VA_emit_med, nup_nuB_*). All columns: README.
 #               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
 # rho_ratio, B_ratio, eta : kink/sausage external medium.
 # direction   : 'down' or 'up'.

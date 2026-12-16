@@ -2,7 +2,19 @@
 
 Living project: the newest changes are at the top. Dates are YYYY-MM-DD.
 
+## 2026-12-17: Version 1 (v1.0)
+- Strands (dipole, VCA3): `strand='classic'` (default; the earlier runs: dipole field line through both feet, VCA3 semi-ellipse) or `'traced'`: field lines of the AR bundle sampled in footpoint patches of radius `patch_frac`·L_B (L_B = d for VCA3, diam for the dipole, then at depth diam). `n_strands` random azimuths (`strand_seed`) per geometry; the offset that reaches each target aspect is solved and the line must close inside the far patch. VCA3 needs diam ≥ `n_sep_min`·d. Layer 1 keeps the best-scoring strand; layer 2 takes, per placement, the most visible strand within `strand_dchi2` of it. Replaces the unreleased `vca3_strand`.
+- VCA3 twist in turns: `twist_grid` → `Ntwist_grid` (search), `vca_twist` in turns (model); b = 2π N_twist / L with L = π sin(diam/2). Tables give `N_twist`, `b` and `Ntwist_strand`. None and 0 behave as before.
+- Fix: VCA3 B_θ had the wrong sign (θ̂ = r̂ × φ̂ instead of φ̂ × r̂). Twisted VCA3 results change (e.g. the 10 MK pick misalignment 77° → 71°); potential fields (b = 0) are unchanged.
+- New fit columns at the best B0 on the emitting segment: `B_emit_min/med/max`, `VA_emit_med`, `nup_nuB_min/med/max` (also in the pick JSON); layer-2 tables add the chosen strand and footpoints (`traced`).
+- Renames: long tables `mode` → `progen_mode`; wide tables (`best_per_progen-mode.csv`, pick JSON) `<mode>_<key>` → `<mode>-mode_<key>`.
+- Constant speed with `nup`: B0 columns empty (χ² does not depend on B0); its figures draw the B-dependent curves as bands over the explored `B0_grid`, and the JSON gives `B0_explored_G`.
+- `_Bfield.png`: dipole and VCA3 field lines start in footpoint patch 1, only lines landing in patch 2 are kept, both patches outlined.
+- Docs: ALGORITHM.md (algorithm of the four codes with flowcharts and the role of each setting); README column tables and parameter guides updated.
+
 ## 2026-12-16
+- README: a table of every column of the output CSV files.
+- Fixes: an empty observability table no longer crashes the 3D search; the 1D `best_per_cos_theta.csv` no longer carries the internal `relevant` flag.
 - 3D `field_model='open'`: an open flux tube, cylindrically symmetric with a circular cross-section, axis radial at (lat, lon); B = B0 r^−q on the axis and area ∝ r^q (B·A constant, div B = 0). Settings `open_diam_Mm`, `open_q` (search: `open_q_grid`), `open_strand` (offset from the axis toward the observer [Mm], or a footpoint (lat, lon) inside the circle). The axis strand equals the 1D `powerlaw` model with L_B = 1, α = q.
 - New progenitor mode `fast_par` = max(V_a, C_s), the fast speed along B for a field-tied source (`fast` = √(V_a² + C_s²) is kept). The searches report both shock limits, `B0_crit_shock` and `B0_crit_shock_par`; `_speeds_mach.png` shows both.
 - New figure `_Bfield.png` (`field_lines`): the field model drawn with many field lines, with the progenitor's strand.

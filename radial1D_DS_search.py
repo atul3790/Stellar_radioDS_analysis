@@ -11,7 +11,8 @@ relevant_fits.csv (ranked together) and best_per_progen-mode.csv.
 Saves in basedir/outdir: relevant_fits.csv (one row per grid point x mode, ranked by score: the best relevant_frac of
 the fits that cover the band; score, chi2, best B0, B0 range with score<=1), irrelevant_fits.csv (all the others),
 best_per_progen-mode.csv, best_per_cos_theta.csv, best_score_vs_cos_theta.png, and for the plotted models
-<pick>_DS.png (best scores of any mode, or of best_mode if set), _profiles.png, _speeds_mach.png ('nup'), _radial.png, _radial_UH.png, _model.json.
+<pick>_DS.png (best scores of any mode, or of best_mode if set), _key.png, _profiles.png, _speeds_mach.png ('nup'), _radial.png, _radial_UH.png,
+_model.json. Columns: progen_mode in the long tables, <mode>-mode_<key> in the wide ones (README, 'Output tables').
 Settings: a parameter file (param_file below); defaults and guide in inputs/radial1D_DS_search_inputs.py.
 Requires numpy, scipy, pandas, matplotlib. Importable: run_search(P), plot_pick(P,row,tag,mode).
 """
@@ -24,7 +25,7 @@ import numpy as np
 import pandas as pd
 from load_params import load_params
 from stellar_atmos import ne_profile,emitted_frequency,mode_speed,B_radial_1D,B_label,temperature,T_setup,T_label
-from drift_track import grid,obs_from_settings,fit_path_grid,path_track,split_fits
+from drift_track import grid,obs_from_settings,fit_path_grid,path_track,split_fits,mode_columns,wide_names
 from ds_plots import plot_track_DS,plot_key,plot_speeds_mach,plot_path_profiles,plot_radial_diagnostics
 from radial1D_DS_model import radial_path
 import matplotlib.pyplot as plt
@@ -70,7 +71,7 @@ def _fit1(combo):
 		r.update(path_Mm=f['path_Mm'],h_start=float(np.interp(f['s'][0],s,h)),h_end=float(np.interp(f['s'][-1],s,h)))
 		if 'v_req' in f:r.update(vreq_med=np.median(f['v_req']),B0_crit_shock=f['B0_crit'],B0_crit_shock_par=f['B0_crit_par'])
 		for m in P['modes']:
-			q=f[m];r.update({m+'_score':q['score'],m+'_chi2':q['chi2'],m+'_B0':q['B0'],m+'_B0_lo':q['B0_ok'][0],m+'_B0_hi':q['B0_ok'][1],m+'_vmed':q['v_med'],m+'_B0_at_edge':q['edge']})
+			r.update(mode_columns(f[m],m))
 	return r
 
 def run_search(P):
@@ -90,41 +91,45 @@ def _plot_score(bc,P):
 	ax.set_yscale('log');ax.grid(alpha=0.25);ax.set_title('Best score versus strand tilt');finish(fig);fig.savefig(os.path.join(P['outdir'],'best_score_vs_cos_theta.png'),dpi=120);plt.close(fig)
 
 def plot_pick(P,row,tag,m,title_prefix=''):
-	"""Recompute one model (grid row, progenitor mode m) on the full height grid, plot it and save its JSON. Returns the summary dict."""
+	"""Recompute one model (grid row, progenitor mode m) on the full height grid, plot it and save its JSON. For 'constant'
+	with 'nup' B does not enter the fit: the B-dependent curves are drawn over the explored B0 range. Returns the summary dict."""
 	C=_ctx(P);T=row['T_MK'];h,s=radial_path(P['h_min'],P['h_max'],P['dh'],row['cos_theta'],P['direction'],C['Rmm'])
 	Tf=T_setup(P);Th=temperature(h,T if Tf is None else None,Tf)
 	spec=(row['B_model'],row['L_B'],row['alpha'],row['open_closed_ratio']);ne=ne_profile(h,T,row['n0'],row['ppf'],**C['star'],T_func=Tf);B1,B0s=field_for_fit(spec,h,C['B0s'],P)
 	f=fit_path_grid(s,ne,B1,Th,B0s,P['modes'],C['obs'],C['nu'],P['relation'],row['harm'],P['score'],P['drift_tol'],C['skw'])
-	B0=row[m+'_B0'] if m!='constant' else B0s[0];cv=f['constant']['v_med'] if 'constant' in f else None
-	B=B0*B1;user=spec[0]=='user'
+	user=spec[0]=='user';rng=m=='constant' and P['relation']=='nup' and not user
+	B0=1.0 if rng or user else f[m]['B0'];cv=f['constant']['v_med'] if 'constant' in f else None
+	B=B0*B1;Br=(B0s.min(),B0s.max()) if rng else None
 	v=mode_speed(m,B,ne,Th,const_v=cv,**C['skw'])
 	tr=path_track(s,emitted_frequency(ne,B,P['relation'],row['harm']),v,C['obs']['nu_start'],C['obs']['nu_end'],C['obs']['t_start'],P['nu_ref'],extra=dict(h=h,ne=ne,B=B,T=Th))
 	ttl=(title_prefix+f"{P['star_name']}: 1D {B_label(*spec)}, cos$\\theta$={row['cos_theta']:g}; {T_label(T,Th)}, $n_{{e,0}}$={row['n0']:.2e} cm$^{{-3}}$, AR fraction {row['ppf']:g}, "
-		f"{row['harm']:g}x{P['relation']}\n{m}"+(f" {cv:.2f} Mm/s" if m=='constant' else '' if user else f" B$_0$={B0:.0f} G")+f", {P['score']}={row[m+'_score']:.3f}")
+		f"{row['harm']:g}x{P['relation']}\n{m}"+(f" {cv:.2f} Mm/s" if m=='constant' else '')+('' if user else f", B$_0$ not constrained (explored {B0s.min():.0f}-{B0s.max():.0f} G)" if rng else f", B$_0$={B0:.0f} G")+f", {P['score']}={f[m]['score']:.3f}")
 	o=os.path.join(P['outdir'],tag)
 	plot_track_DS([(m,tr)],C['obs'],o+'_DS.png',ttl,P['ridge_fwhm_s'])
-	plot_key(dict(h=h,s=s,ne=ne,B=B,T=Th,v=v),tr,C['obs'],o+'_key.png',ttl,row['harm'],P['relation'],C['skw'],m)
-	if 'v_req' in f and not user:plot_speeds_mach(f,m if m!='constant' else 'fast',Th,o+'_speeds_mach.png',C['skw'])
-	lo,hi=(row[m+'_B0_lo'],row[m+'_B0_hi']) if m!='constant' and not user and np.isfinite(row[m+'_B0_lo']) else (B0,B0)
+	plot_key(dict(h=h,s=s,ne=ne,B=B,T=Th,v=v),tr,C['obs'],o+'_key.png',ttl,row['harm'],P['relation'],C['skw'],m,B_range=Br)
+	if 'v_req' in f and not user:plot_speeds_mach(f,m if m!='constant' else 'fast',Th,o+'_speeds_mach.png',C['skw'],B_range=Br)
+	lo,hi=Br if rng else f[m]['B0_ok'] if not user and np.isfinite(f[m]['B0_ok'][0]) else (B0,B0)
 	if P['extra_plots']:
 		plot_path_profiles(tr,Th,o+'_profiles.png',ttl,C['skw'],C['Rmm'])
 		plot_radial_diagnostics(h,ne,B1,lo,hi,(tr['h'][0],tr['h'][-1]),C['obs'],o+'_radial.png',o+'_radial_UH.png',ttl,row['B_model'],C['Rmm'],row['harm'])
-	S={k:(v.item() if hasattr(v,'item') else v) for k,v in row.items()};S.update(mode=m,score=row[m+'_score'],track_beta=tr['beta'],track_mean_drift=tr['mean_drift'],track_duration_s=tr['duration'])
-	json.dump(S,open(o+'_model.json','w'),indent=1,default=str);return S
+	S={k:(v.item() if hasattr(v,'item') else v) for k,v in row.items()};q=f[m]
+	S.update(progen_mode=m,score=q['score'],B0=None if rng else B0,B0_explored_G=[float(B0s.min()),float(B0s.max())],B_emit_G=None if rng else list(q['B_emit']),VA_emit_med=None if rng else q['VA_med'],
+		nup_nuB_emit=None if rng else list(q['nupnuB']),track_beta=tr['beta'],track_mean_drift=tr['mean_drift'],track_duration_s=tr['duration'])
+	S=wide_names(S,P['modes']);json.dump(S,open(o+'_model.json','w'),indent=1,default=str);return S
 
 def summarize(df,L,P):
 	"""Best-per-mode and best-per-cos(theta) tables, score-vs-cos(theta) plot (best score of any mode, or of best_mode).
 	L: long table from split_fits. Returns {tag: (row, mode, title prefix)} to plot."""
 	ok=df[df.covers_band.astype(bool)];print('combinations: %d, cover band: %d'%(len(df),len(ok)))
 	if not len(ok):print('No model crosses the band.');return {}
-	bp=pd.DataFrame([dict(ok.loc[ok[x+'_score'].idxmin()],mode=x) for x in P['modes']]);bp.to_csv(os.path.join(P['outdir'],'best_per_progen-mode.csv'),index=False)
-	G=L[L.score.notna()];G=G[G['mode']==P['best_mode']] if P['best_mode'] else G
-	bc=G.loc[G.groupby('cos_theta').score.idxmin()].sort_values('cos_theta');bc.drop(columns='row').to_csv(os.path.join(P['outdir'],'best_per_cos_theta.csv'),index=False)
-	cols=[c for c in ['mode','B_model','L_B','alpha','open_closed_ratio','T_MK','n0','ppf','harm','cos_theta','score','chi2','B0','B0_lo','B0_hi','vmed','B0_crit_shock','B0_crit_shock_par'] if c in G]
-	print('Best per mode:');print(bp[[c for c in ['mode','B_model','L_B','alpha','T_MK','n0','ppf','harm','cos_theta'] if c in bp]+[x+'_score' for x in P['modes']]].to_string(index=False))
+	bp=pd.DataFrame([dict(ok.loc[ok[x+'_score'].idxmin()],progen_mode=x) for x in P['modes']]);wide_names(bp,P['modes']).to_csv(os.path.join(P['outdir'],'best_per_progen-mode.csv'),index=False)
+	G=L[L.score.notna()];G=G[G['progen_mode']==P['best_mode']] if P['best_mode'] else G
+	bc=G.loc[G.groupby('cos_theta').score.idxmin()].sort_values('cos_theta');bc.drop(columns=['row','relevant']).to_csv(os.path.join(P['outdir'],'best_per_cos_theta.csv'),index=False)
+	cols=[c for c in ['progen_mode','B_model','L_B','alpha','open_closed_ratio','T_MK','n0','ppf','harm','cos_theta','score','chi2','B0','B0_lo','B0_hi','vmed','B0_crit_shock','B0_crit_shock_par'] if c in G]
+	print('Best per mode:');print(bp[[c for c in ['progen_mode','B_model','L_B','alpha','T_MK','n0','ppf','harm','cos_theta'] if c in bp]+[x+'_score' for x in P['modes']]].to_string(index=False))
 	print('Best model per cos(theta):');print(bc[cols].to_string(index=False));_plot_score(bc,P)
-	picks={'best_%02d'%(i+1):(df.loc[r.row],r['mode'],'Rank %d: '%(i+1)) for i,(_,r) in enumerate(G.head(P['n_best_plots']).iterrows())}
-	if P['plot_best_per_cos_theta']:picks.update({'best_costheta_%.2f'%r.cos_theta:(df.loc[r.row],r['mode'],'Best for cos theta=%.2f: '%r.cos_theta) for _,r in bc.iterrows()})
+	picks={'best_%02d'%(i+1):(df.loc[r.row],r['progen_mode'],'Rank %d: '%(i+1)) for i,(_,r) in enumerate(G.head(P['n_best_plots']).iterrows())}
+	if P['plot_best_per_cos_theta']:picks.update({'best_costheta_%.2f'%r.cos_theta:(df.loc[r.row],r['progen_mode'],'Best for cos theta=%.2f: '%r.cos_theta) for _,r in bc.iterrows()})
 	return picks
 
 if __name__=='__main__':

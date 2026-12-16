@@ -12,10 +12,15 @@ Four field models (field_model):
   B0 = |B| at the footpoints.
 * 'VCA3': two buried VCA3-NLFFF sources of opposite sign under the footpoints (see Aschwanden 2019, Eqs. 18-21),
   at x_i = (1-d) xhat_i (xhat_i: footpoint unit vector), axis d_i = d xhat_i, d = source depth [R*] (default diam/2),
-  twist b = 2 pi N_twist / L [1/R*] (None -> 0.1/d; 0 -> potential). Sketch: docs/vca3_geometry.png.
-  The loop is the prescribed semi-elliptical strand of Stellar_3Dmod_Bne_library_builder.py (half-width
-  a = sin(diam/2), height aspect*a above the chord midpoint) filled with |B|; the strand-to-field misalignment is reported.
+  twist b = 2 pi N_twist / L [1/R*] with L = pi sin(diam/2) (vca3_b; None -> 0.1/d; 0 -> potential).
+  Sketch: docs/vca3_geometry.png.
   B0 = VCA3 source strength.
+Strands of 'dipole' and 'VCA3' (strand): 'classic' = the line above (dipole field line / VCA3 semi-ellipse of
+  Stellar_3Dmod_Bne_library_builder.py: half-width a = sin(diam/2), height aspect*a, filled with |B|, misalignment
+  reported). 'traced' = a field line of the AR bundle: each footpoint has a patch of radius patch_frac*L_B (L_B = d
+  for VCA3; for the dipole L_B = diam: a horizontal dipole at depth diam, whose surface B_r peaks are the footpoints);
+  strand_family finds, from random azimuths in patch 1, the seed offsets that reach a target aspect and close inside
+  patch 2. The strand is traced once in a canonical frame (lat 0, lon 0, tilt 0) and turned rigidly to the placement.
 * 'user': the user's field components Br(r,th,ph), Bth(r,th,ph), Bph(r,th,ph) [any units] in star-centred spherical
   coordinates: r [R*] from the centre (1 = surface), th = colatitude from the north (z) axis [rad], ph = longitude
   [rad] (same frame as lat/lon). The loop is the field line traced from the footpoint at (lat, lon) (RK4, step ds,
@@ -28,10 +33,11 @@ Four field models (field_model):
   chosen field line of the tube (open_tube) up to trace_rmax. tilt, diam, aspect are not used. B0 = |B| on the axis
   at the surface.
 
-Importable: beam_patterns, ar_basis, dipole_loop, vca3_loop, vca_source_field, vca3_field, near_leg_tilt, user_field, trace_field_line, open_tube, build_loop, trace_lines, field_seeds, box3d, arrow3d, observer_arrow, sky_limits, plot_field_structure, loop_path,
+Importable: beam_patterns, ar_basis, dipole_loop, vca3_loop, vca_source_field, vca3_field, near_leg_tilt, user_field, trace_field_line, open_tube, vca3_b, patch_seed, strand_family, build_loop, trace_lines, field_seeds, box3d, arrow3d, observer_arrow, sky_limits, plot_field_structure, loop_path,
 visibility, observability, plot_loop3d.
 """
 import os,textwrap
+from functools import lru_cache
 import numpy as np
 import matplotlib.pyplot as plt
 from plot_style import fonts,FS,FS3,FS3E,finish
@@ -92,7 +98,7 @@ def vca_source_field(points,src_pos,axis,B0,b,d):
 	pref=B0*d**2/r**2;Br=pref/den;Bp=pref*b*r*st/den
 	cs=np.where(np.abs(ct)>=1e-8,ct,np.where(ct>=0,1e-8,-1e-8));Bt=pref*b**2*r**2*st**3/(den*cs)
 	ph=np.cross(axis[None,:],rh);n=np.linalg.norm(ph,axis=1)[:,None];ph=np.divide(ph,n,out=np.zeros_like(ph),where=n>1e-12)
-	th=np.cross(rh,ph);n=np.linalg.norm(th,axis=1)[:,None];th=np.divide(th,n,out=np.zeros_like(th),where=n>1e-12)
+	th=np.cross(ph,rh);n=np.linalg.norm(th,axis=1)[:,None]  # theta_hat = phi_hat x r_hat (polar angle from the axis);th=np.divide(th,n,out=np.zeros_like(th),where=n>1e-12)
 	return Br[:,None]*rh+Bp[:,None]*ph+Bt[:,None]*th
 
 def vca3_field(pts,feet,B0,b,depth):
@@ -178,20 +184,79 @@ def near_leg_tilt(lat_deg,lon_deg,tilt_deg,direction,view_lat_deg=0.0,view_lon_d
 	if direction not in ('down','up'):raise ValueError("direction must be 'down' or 'up'.")
 	return tilt_deg+180.0 if (k<0 if direction=='down' else k>0) else tilt_deg
 
-def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=None,twist=None,n=3000,near_leg=None,view=(0.0,0.0),
-	Bfuncs=None,trace_ds=2e-3,trace_rmax=5.0,open_diam_Mm=50.0,open_q=2.0,open_strand=0.0,Rstar_Mm=0.96*695.7):
+def vca3_b(Ntwist,diam,depth):
+	"""VCA3 twist b [1/R*] from N_twist turns: b = 2 pi N_twist / L with L = pi sin(diam/2), the semicircle over the
+	footpoints (so b = 2 N_twist / sin(diam/2)); None -> b = 0.1/depth (Aschwanden 2019 default), 0 -> potential."""
+	return 0.1/depth if Ntwist is None else 2.0*float(Ntwist)/np.sin(0.5*diam)
+
+def patch_seed(F0,F1,rho,phi_deg):
+	"""Surface point at arc distance rho [R*] from footpoint F0, at azimuth phi_deg [deg] from the baseline direction
+	pointing away from F1 (phi = 90: toward F0 x baseline, north for tilt_baseline 0)."""
+	c=F0/np.linalg.norm(F0);t=-(F1-(F1@c)*c);t/=np.linalg.norm(t);n=np.cross(t,c);ph=np.radians(phi_deg)
+	return np.cos(rho)*c+np.sin(rho)*(np.cos(ph)*t+np.sin(ph)*n)
+
+def _canon(field_model,diam,depth,b):
+	"""Canonical frame (AR at lat 0, lon 0, baseline along +y): patch centres F (2,3), source depth L_B [R*], field Bc
+	(|B| = 1 at F[0]). VCA3: two sources at depth under F; dipole: horizontal dipole at depth L_B = diam under the AR centre
+	(its surface B_r peaks lie about L_B apart, i.e. at F)."""
+	F=vca3_loop(0.0,0.0,0.0,diam,1.0,3)[1]
+	if field_model=='VCA3':
+		f1=lambda x:vca3_field(x,F,1.0,b,depth);k=1/np.linalg.norm(f1(F[:1])[0]);return F,depth,lambda x:k*f1(x)
+	D=diam;P=np.array([1-D,0,0]);mh=np.array([0,-1.0,0]);k=1/np.linalg.norm(dipole_field(F[:1],P,mh)[0])
+	return F,D,lambda x:dipole_field(x,P,mh,k)
+
+def _closed_in(X,F1,patch):
+	return abs(np.linalg.norm(X[-1])-1)<1e-6 and np.arccos(np.clip(X[-1]@F1/np.linalg.norm(F1),-1,1))<=patch
+
+def strand_family(field_model,diam,depth,b,aspects,phis,patch_frac=0.5,ds=2e-3,r_max=5.0,K=8):
+	"""Patch-sampled strands ('traced'): for each azimuth in phis, field lines from K offsets rho = 0..patch_frac*L_B
+	around footpoint 1; for each target aspect (apex radius cos(diam/2) + aspect sin(diam/2)) the offset is interpolated
+	between the bracketing lines and traced once more. Only lines that close inside the footpoint-2 patch count.
+	Returns {aspect: [(phi_deg, rho [units of L_B], achieved aspect), ...]} (an aspect a phi cannot reach is left out)."""
+	F,LB,Bc=_canon(field_model,diam,depth,b);pr=patch_frac*LB;hs=0.5*diam;nmax=int(3*r_max/ds)
+	asp=lambda X:(np.linalg.norm(X,axis=1).max()-np.cos(hs))/np.sin(hs);R=np.linspace(0,pr,K);out={a:[] for a in aspects}
+	for ph in phis:
+		Ls=trace_lines([patch_seed(F[0],F[1],r,ph) for r in R],Bc,ds,r_max,nmax,keep_all=True)
+		A=np.array([asp(X) if _closed_in(X,F[1],pr) else np.nan for X in Ls]);want=[]
+		for a in aspects:
+			k=[i for i in range(K-1) if np.isfinite(A[i]) and np.isfinite(A[i+1]) and min(A[i],A[i+1])<=a<=max(A[i],A[i+1])]
+			if k:i=k[0];want.append((a,R[i]+(R[i+1]-R[i])*(a-A[i])/(A[i+1]-A[i]) if A[i+1]!=A[i] else R[i]))
+		if not want:continue
+		Ls=trace_lines([patch_seed(F[0],F[1],r,ph) for _,r in want],Bc,ds,r_max,nmax,keep_all=True)
+		for (a,r),X in zip(want,Ls):
+			if _closed_in(X,F[1],pr):out[a].append((float(ph),float(r/LB),float(asp(X))))
+	return out
+
+@lru_cache(maxsize=256)
+def _traced(field_model,diam,depth,b,phi,rho,n,ds,r_max):
+	"""Canonical traced strand (n,3) from the patch seed (phi [deg], rho [units of L_B]), uniform in arc length."""
+	F,LB,Bc=_canon(field_model,diam,depth,b)
+	X=trace_lines([patch_seed(F[0],F[1],rho*LB,phi)],Bc,ds,r_max,int(3*r_max/ds),keep_all=True)[0]
+	if not _closed_in(X,F[1],np.inf):raise ValueError('%s: the field line from the patch seed does not return to the surface within r_max.'%field_model)
+	s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))]);su=np.linspace(0,s[-1],n)
+	X=np.column_stack([np.interp(su,s,X[:,k]) for k in range(3)]);X.setflags(write=False);return X
+
+def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=None,Ntwist=None,n=3000,near_leg=None,view=(0.0,0.0),
+	Bfuncs=None,trace_ds=2e-3,trace_rmax=5.0,open_diam_Mm=50.0,open_q=2.0,open_strand=0.0,Rstar_Mm=0.96*695.7,strand='classic',strand_seed=None,
+	patch_frac=0.5,n_sep_min=3.0):
 	"""Loop strand with its field. field_model 'dipole', 'VCA3', 'user' or 'open' (module docstring; 'open' uses
 	open_diam_Mm, open_q, open_strand (open_tube), ends at trace_rmax and ignores tilt, diam, aspect; 'user' needs
 	Bfuncs=(Br,Bth,Bph) and ignores tilt, diam, aspect; near_leg then orders the traced line so the path runs on the
 	leg nearer the observer, or, for an open line, from r_max down ('down') or up from the footpoint ('up')).
 	trace_ds [R*], trace_rmax [R*]: tracing step and outer radius ('user').
-	depth, twist: VCA3 only (None -> diam/2 and 0.1/depth). near_leg: None (tilt_deg used as given, 0-360) or the
+	depth [R*] and Ntwist (twist turns, vca3_b; None -> b = 0.1/depth, 0 -> potential): VCA3 only (depth None -> diam/2).
+	strand ('dipole', 'VCA3'): 'classic' (dipole: the line through both footpoints, depth solved from aspect; VCA3: the drawn
+	semi-ellipse of the given aspect) or 'traced' (the field line from the seed strand_seed = (phi_deg, rho [units of
+	L_B]) in the footpoint-1 patch, see strand_family; VCA3 needs diam >= n_sep_min * depth; dipole depth L_B = diam).
+	patch_frac: footpoint patch radius in units of L_B (source depth). near_leg: None (tilt_deg used as given, 0-360) or the
 	path direction 'down'/'up': then tilt_deg (-90..90) is the baseline axis and the footpoint order is chosen so the
 	path runs on the leg nearer the observer at view = (lat, lon) (near_leg_tilt). Returns dict xyz (N,3), feet (2,3),
 	s [R*], h [R*], B (N,3), Bmag, tangent, misalign [deg], depth, b, field_model, the inputs and tilt_baseline [deg],
-	Bc (the model's Cartesian field [G] at any points (N,3)), seed_radius [rad] and r_max for plot_field_structure."""
+	Bc (the model's Cartesian field [G] at any points (N,3)), L_B, patch_r [rad], patch_feet (patch centres), seed_radius [rad]
+	and r_max for plot_field_structure, and (VCA3) Ntwist and Ntwist_strand = b L_strand / (2 pi)."""
 	tb=tilt_deg if near_leg is None or field_model in('user','open') else near_leg_tilt(lat_deg,lon_deg,tilt_deg,near_leg,*view)
-	closed=None;tube=None;off=np.nan
+	if strand not in('classic','traced'):raise ValueError("strand must be 'classic' or 'traced'.")
+	closed=None;tube=None;off=np.nan;Fp=None;seed=(np.nan,np.nan)
 	if field_model=='open':
 		X,Bf,tube,off=open_tube(lat_deg,lon_deg,open_diam_Mm,open_q,open_strand,Rstar_Mm,trace_rmax,view,n)
 		if near_leg=='down':X=X[::-1]
@@ -207,13 +272,22 @@ def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=Non
 		if closed:
 			hs=0.5*np.arccos(np.clip(F[0]@F[1],-1,1));diam=2*hs;aspect=(np.linalg.norm(X,axis=1).max()-np.cos(hs))/np.sin(hs)
 		else:diam=aspect=np.nan
+	elif field_model in('dipole','VCA3') and strand=='traced':
+		if strand_seed is None:raise ValueError("strand='traced' needs strand_seed=(phi_deg, rho) (see strand_family).")
+		D=(0.5*diam if depth is None else float(depth)) if field_model=='VCA3' else float(diam);b=vca3_b(Ntwist,diam,D) if field_model=='VCA3' else np.nan
+		if field_model=='VCA3' and diam<n_sep_min*D:raise ValueError('VCA3: separation %.3g R* < n_sep_min x depth = %g x %.3g: the source patches merge.'%(diam,n_sep_min,D))
+		seed=(float(strand_seed[0]),float(strand_seed[1]));Xc=_traced(field_model,float(diam),float(D),float(b) if field_model=='VCA3' else 0.0,*seed,int(n),float(trace_ds),float(trace_rmax))
+		c,d=ar_basis(lat_deg,lon_deg,tb)[:2];R=np.column_stack([c,d,np.cross(c,d)]);X=Xc@R.T;Fp=_canon(field_model,diam,D,b)[0]@R.T  # rigid turn to the placement
+		if field_model=='VCA3':Bc=lambda x,Fp=Fp:vca3_field(x,Fp,B0,b,D);P=mh=None
+		else:P=(1-D)*c;mh=-d;k0=B0/np.linalg.norm(dipole_field(Fp[:1],P,mh)[0]);Bc=lambda x:dipole_field(x,P,mh,k0)
+		B=Bc(X);F=np.array([X[0],X[-1]]);closed=True;hs=0.5*diam;aspect=(np.linalg.norm(X,axis=1).max()-np.cos(hs))/np.sin(hs)
 	elif field_model=='dipole':
 		X,F,P,mh,D=dipole_loop(lat_deg,lon_deg,tb,diam,aspect,n);closed=True
 		B=dipole_field(X,P,mh);k0=B0/np.linalg.norm(B[0]);B*=k0;b=np.nan;Bc=lambda x:dipole_field(x,P,mh,k0)
 	elif field_model=='VCA3':
-		X,F=vca3_loop(lat_deg,lon_deg,tb,diam,aspect,n);closed=True
-		D=0.5*diam if depth is None else float(depth);b=0.1/D if twist is None else float(twist)
-		B=vca3_field(X,F,B0,b,D);P=mh=None;Bc=lambda x:vca3_field(x,F,B0,b,D)
+		X,F=vca3_loop(lat_deg,lon_deg,tb,diam,aspect,n);closed=True  # F: footpoints above the sources
+		D=0.5*diam if depth is None else float(depth);b=vca3_b(Ntwist,diam,D)
+		P=mh=None;Bc=lambda x,F=F:vca3_field(x,F,B0,b,D);B=Bc(X)
 	else:raise ValueError("field_model must be 'dipole', 'VCA3', 'user' or 'open'.")
 	s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(X,axis=0),axis=1))])
 	tg=np.gradient(X,axis=0);tg/=np.linalg.norm(tg,axis=1)[:,None]
@@ -221,12 +295,15 @@ def build_loop(field_model,lat_deg,lon_deg,tilt_deg,diam,aspect,B0=1.0,depth=Non
 	return dict(field_model=field_model,xyz=X,feet=F,s=s,h=np.linalg.norm(X,axis=1)-1,B=B,Bmag=Bm,tangent=tg,misalign=mis,
 		depth=D,b=b,B0=B0,dipole_pos=P,mhat=mh,lat=lat_deg,lon=lon_deg,tilt=tilt_deg,tilt_baseline=tb,diam=diam,aspect=aspect,closed=closed,
 		tube=tube,open_q=open_q if field_model=='open' else np.nan,open_offset_Mm=off,Bc=Bc,
-		seed_radius=0.5*open_diam_Mm/Rstar_Mm if field_model=='open' else (0.6*diam/2 if closed is not False else 0.05),r_max=trace_rmax)
+		L_B=D,patch_r=patch_frac*D if field_model in('dipole','VCA3') else np.nan,patch_feet=Fp if Fp is not None else (F if field_model in('dipole','VCA3') else None),
+		Ntwist=Ntwist if field_model=='VCA3' else np.nan,Ntwist_strand=b*s[-1]/(2*np.pi) if field_model=='VCA3' else np.nan,strand=strand if field_model in('dipole','VCA3') else '',
+		strand_phi_deg=seed[0],strand_rho=seed[1],
+		seed_radius=0.5*open_diam_Mm/Rstar_Mm if field_model=='open' else (patch_frac*D if field_model in('dipole','VCA3') else 0.6*diam/2 if closed is not False else 0.05),r_max=trace_rmax)
 
-def trace_lines(seeds,Bc,ds=5e-3,r_max=5.0,nmax=6000):
+def trace_lines(seeds,Bc,ds=5e-3,r_max=5.0,nmax=6000,keep_all=False):
 	"""Field lines of the Cartesian field Bc(pts (N,3)) -> (N,3) from surface points seeds (N,3) [R*], all traced at
 	once (RK4, step ds, started along the outward field) until each returns to r = 1 or reaches r_max.
-	Returns a list of (m,3) arrays (lines shorter than 3 points dropped)."""
+	Returns a list of (m,3) arrays (lines shorter than 3 points dropped, unless keep_all: one per seed)."""
 	x=np.array(seeds,float);sg=np.sign(np.einsum('ij,ij->i',Bc(x),x));L=[[p.copy()] for p in x];act=sg!=0
 	def f(y,sg):
 		b=Bc(y);nb=np.linalg.norm(b,axis=1);return sg[:,None]*b/np.where(nb>0,nb,np.inf)[:,None]
@@ -240,7 +317,7 @@ def trace_lines(seeds,Bc,ds=5e-3,r_max=5.0,nmax=6000):
 				L[j].append(b)
 				if rb>=r_max or not np.all(np.isfinite(b)):act[j]=False
 		x[i]=yn
-	return [np.array(l) for l in L if len(l)>2]
+	return [np.array(l) for l in L if keep_all or len(l)>2]
 
 def field_seeds(loop,n=30):
 	"""Surface seed points for the field-structure figure: a sunflower pattern of n points in a disc of angular radius
@@ -283,14 +360,20 @@ def sky_limits(core,others,e1,e2,grow=1.25,pad=0.08):
 	return (c[0]-h,c[0]+h),(c[1]-h,c[1]+h)
 
 @fonts
-def plot_field_structure(loop,n_lines=30,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,cam=None,ds=5e-3,emit_idx=None):
+def plot_field_structure(loop,n_lines=30,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,cam=None,ds=5e-3,emit_idx=None,B_label='|B| (G)'):
 	"""Field structure of the chosen model: n_lines field lines traced from the surface around the path's footpoint
-	(field_seeds), coloured by |B|, with the progenitor's strand in magenta. Left: 3D view (camera as plot_loop3d), right:
+	(field_seeds: dipole and VCA3 inside the footpoint-1 patch of radius patch_r; only lines that close inside the
+	footpoint-2 patch are drawn, and both patches are outlined), coloured by |B|, with the progenitor's strand in magenta. Left: 3D view (camera as plot_loop3d), right:
 	the observer's sky plane (solid = visible, dashed = behind the star), cropped by sky_limits around the emitting
 segment emit_idx (loop indices; None: the whole strand) and footpoint (closed loops: the whole loop). Returns the
 figure; saves it if savepath."""
 	from mpl_toolkits.mplot3d.art3d import Line3DCollection
-	Ls=trace_lines(field_seeds(loop,n_lines),loop['Bc'],ds,loop['r_max']);X=loop['xyz']
+	Ls=trace_lines(field_seeds(loop,n_lines),loop['Bc'],ds,loop['r_max']);X=loop['xyz'];pf=loop.get('patch_feet');pr=loop.get('patch_r',np.nan)
+	if pf is not None and np.isfinite(pr):
+		Ls=[Y for Y in Ls if _closed_in(Y,pf[1],pr)] or Ls  # the AR bundle: lines joining the two patches
+		e=lambda c:(lambda u,v:np.cos(pr)*c+np.sin(pr)*(np.cos(u)[:,None]*v[0]+np.sin(u)[:,None]*v[1]))(np.linspace(0,2*np.pi,90),(lambda w:(w,np.cross(c,w)))(np.cross(c,[0,0,1.0])/np.linalg.norm(np.cross(c,[0,0,1.0]))))
+		rings=[e(c/np.linalg.norm(c)) for c in pf]
+	else:rings=[]
 	if cam is None:
 		dl=(loop['lon']-view_lon_deg+180)%360-180;cam=(np.clip(0.5*(view_lat_deg+loop['lat'])+20,-89,89),view_lon_deg+dl/2-40*(1-abs(dl)/180))
 	hid=lambda Y:~visibility(Y,*cam)[0];seg=lambda Y:np.stack([Y[:-1],Y[1:]],1)
@@ -306,13 +389,14 @@ figure; saves it if savepath."""
 	u=np.linspace(0,2*np.pi,72);v=np.linspace(0,np.pi,36)
 	a.plot_surface(np.outer(np.cos(u),np.sin(v)),np.outer(np.sin(u),np.sin(v)),np.outer(np.ones_like(u),np.cos(v)),color='orange',alpha=0.35,lw=0,shade=False,zorder=3)
 	lc(G[~gh],4,colors='0.4',lw=0.4);lc(S[~sh],4,colors=cm(norm(Bm[~sh])),lw=1.1);lc(Sx[~xh],5,colors='m',lw=2.5)
+	for Q in rings:lc(seg(Q*1.002),6,colors='k',lw=1.6)  # footpoint patches
 	o,_,e1,e2=ar_basis(view_lat_deg,view_lon_deg,0.0);ext=max(1.15,max(np.linalg.norm(Y,axis=1).max() for Y in Ls+[X]))
 	tip=observer_arrow(a,o,max(0.8,0.3*ext),ha='left');a.view_init(elev=cam[0],azim=cam[1]);box3d(a,np.concatenate(Ls+[X,np.r_[np.eye(3),-np.eye(3)],tip[None]]))
 	a.set_xlabel('x (R$_\\star$)',fontsize=FS3['label'],labelpad=12);a.set_ylabel('y (R$_\\star$)',fontsize=FS3['label'],labelpad=12);a.set_zlabel('z (R$_\\star$)',fontsize=FS3['label'],labelpad=10);a.tick_params(labelsize=FS3['tick'])
 	a.set_title('%s field: %d field lines; magenta = progenitor strand\n(camera lat %.0f$^\\circ$, lon %.0f$^\\circ$; dashed = behind the star)'%(loop['field_model'],len(Ls),*cam),fontsize=FS3['title'])
-	cb=fig.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.6,pad=0.1);cb.set_label('|B| (G)',fontsize=FS3['cbar']);cb.ax.tick_params(labelsize=FS3['cbar'])
+	cb=fig.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.6,pad=0.1);cb.set_label(B_label,fontsize=FS3['cbar']);cb.ax.tick_params(labelsize=FS3['cbar'])
 	b=fig.add_subplot(1,2,2);t=np.linspace(0,2*np.pi,300);b.fill(np.cos(t),np.sin(t),color='orange',alpha=0.25);b.plot(np.cos(t),np.sin(t),'k',lw=0.8)
-	for Y,c_,w in [(Y,'0.3',0.7) for Y in Ls]+[(X,'m',2.0)]:
+	for Y,c_,w in [(Y,'0.3',0.7) for Y in Ls]+[(X,'m',2.0)]+[(Q,'k',1.2) for Q in rings]:
 		vis=visibility(Y,view_lat_deg,view_lon_deg)[0];px,py=Y@e1,Y@e2
 		b.plot(np.where(vis,px,np.nan),np.where(vis,py,np.nan),color=c_,lw=w);b.plot(np.where(vis,np.nan,px),np.where(vis,np.nan,py),color=c_,lw=0.6*w,ls='--',alpha=0.4)
 	E=np.asarray([] if emit_idx is None else emit_idx,int);core=np.r_[X if loop['closed'] or not len(E) else X[E],loop['feet']]
@@ -349,8 +433,7 @@ def beam_patterns(direction,beam_deg):
 
 def observability(xyz,motion,view_lat_deg=0.0,view_lon_deg=0.0,beam_deg=None):
 	"""What an observer at HGS (view_lat, view_lon) receives from points xyz whose source moves along the unit
-	vectors motion (loop['tangent'] for both 'down' and 'up' paths). Beaming is a DIAGNOSTIC, not a filter:
-	with beam_deg [deg] it tests two emission patterns of half-width beam_deg, a cone along the motion (par: angle
+	vectors motion (loop['tangent'] for both 'down' and 'up' paths). With beam_deg [deg] it tests two emission patterns of half-width beam_deg, a cone along the motion (par: angle
 	between motion and line of sight <= beam_deg) and a fan perpendicular to it (perp: |angle - 90| <= beam_deg).
 	Returns dict unocculted (not behind the star), par, perp (None if beam_deg is None), los_deg (strand to line of
 	sight, 0-90) and beam_angle_deg (motion to the direction of the observer, 0-180)."""
@@ -360,7 +443,7 @@ def observability(xyz,motion,view_lat_deg=0.0,view_lon_deg=0.0,beam_deg=None):
 	return dict(unocculted=vis,par=par,perp=perp,los_deg=los,beam_angle_deg=ang)
 
 @fonts
-def plot_loop3d(loop,emit_idx=None,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,grid_step=15,beam_deg=None,beams=('par','perp'),cam=None,savepath_3d=None):
+def plot_loop3d(loop,emit_idx=None,view_lat_deg=0.0,view_lon_deg=0.0,title='',savepath=None,grid_step=15,beam_deg=None,beams=('par','perp'),cam=None,savepath_3d=None,B_label='|B| (G)'):
 	"""Two figures. 3D view of the emission region (saved as savepath_3d, default <savepath stem>_3D.png; legend below the box) from the camera direction cam = (lat, lon) [deg]; None places it between the observer and the AR,
 	20 deg higher and at least 40 deg in longitude from the observer, so both the loop and the observer arrow show. Loop coloured by |B|; parts behind the star for this camera are faint and dashed, the emitting segment
 	is outlined in magenta, the blue arrow points to the observer and the black arrow gives the direction of motion.
@@ -417,7 +500,7 @@ and footpoints, a closed loop whole): solid = visible, dashed = behind the star,
 	hd=[Line2D([],[],c='m',lw=6,alpha=0.55,label='emitting segment'),Line2D([],[],c='k',lw=2,label='progenitor motion'),Line2D([],[],c='b',ls='--',label="observer's limb"),
 		Line2D([],[],ls='',marker='o',c='k',label='footpoint (open: hidden)')]+([Line2D([],[],c='0.35',lw=0.8,label='open tube edge field lines')] if TB is not None else [])+([Line2D([],[],ls='',marker='x',c='k',label='buried dipole')] if loop['dipole_pos'] is not None else [])
 	a.legend(handles=hd,loc='upper center',bbox_to_anchor=(0.5,-0.08),ncol=2,fontsize=FS3E['legend'])  # legend below the 3D box
-	cb=fig3.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.55,pad=0.08);cb.set_label('|B| (G)',fontsize=FS3E['cbar']);cb.ax.tick_params(labelsize=FS3E['cbar'])
+	cb=fig3.colorbar(plt.cm.ScalarMappable(norm=norm,cmap=cm),ax=a,shrink=0.55,pad=0.08);cb.set_label(B_label,fontsize=FS3E['cbar']);cb.ax.tick_params(labelsize=FS3E['cbar'])
 	fig3.suptitle(wrap(title,85));finish(fig3)
 	if savepath or savepath_3d:fig3.savefig(savepath_3d or os.path.splitext(savepath)[0]+'_3D.png',dpi=130,bbox_inches='tight',pad_inches=0.3);plt.close(fig3)
 	if beam_deg is None:beams=()
