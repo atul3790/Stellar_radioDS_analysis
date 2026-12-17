@@ -1,8 +1,8 @@
-"""3D loop dynamic-spectrum search: best loop + corona + B0 for an observed drifting ridge.
+"""3D loop dynamic-spectrum search: best loop + corona + B0 for an observed burst drift.
 
 For every loop geometry (footpoint separation; aspect; VCA3 depth and twist N_twist; strand 'classic' or patch-sampled 'traced') on a 'dipole' or 'VCA3' field, every
 footpoint of a 'user' field, or every expansion index q of an 'open' flux tube (core/loop3d.py) and every corona (T, n0, AR fraction, harmonic) the emitting path along the strand is fitted to the
-observed ridge t = C + A (nu/nu_ref)^beta between (obs_nu_start, obs_t_start) and (obs_nu_end, obs_t_end), scanning
+observed burst drift t = C + A (nu/nu_ref)^beta between (obs_nu_start, obs_t_start) and (obs_nu_end, obs_t_end), scanning
 B0 for each progenitor mode (constant speed: best speed). Two layers:
   1 emission: the fit, which does not depend on the AR placement (spherically symmetric corona; for 'user' the traced
     line does, so there each placement is its own fit): relevant_fits.csv / irrelevant_fits.csv, one row per fit x mode;
@@ -17,7 +17,7 @@ layer 2 picks at each placement the most visible strand within strand_dchi2 of i
 The plotted picks are the best-ranked fits (of best_mode if set; B0 not at the grid edge) that are seen at one placement
 at least and, for VCA3 'classic', have a median strand-field misalignment <= max_misalign; their figures use the placement with the
 largest obs_seg_frac.
-For relation 'nup' it also gives the speed the observed ridge needs, v_req(nu), and the fast-mode shock limit B0_crit
+For relation 'nup' it also gives the speed the observed burst drift needs, v_req(nu), and the fast-mode shock limit B0_crit
 (M_f = v_req/v_fast > 1 over the band needs B0 < B0_crit; B0_crit_par for v_fast = max(v_A, c_s) along B).
 
 field_model may be a list: each model is searched in turn into basedir/outdir/<field_model>/, and outdir gets the

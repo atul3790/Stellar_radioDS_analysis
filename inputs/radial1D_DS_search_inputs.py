@@ -45,9 +45,9 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # direction   : 'down' or 'up'.
 # ---- emission
 # relation    : 'nup', 'nuB' or 'nuUH';  harmonics : list of harmonics.
-# ---- observed ridge and scoring
-# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s : observed ridge.
-# n_nu        : frequencies on which model and observed ridge are compared.
+# ---- observed burst drift and scoring
+# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s : observed burst drift.
+# n_nu        : frequencies on which model and observed burst drift are compared.
 # n_proc      : processes for the grid scan (one grid point per job): 1 -> serial, None -> all cores.
 # score       : 'drift_beta' (as stellar_MHD_par_search.py: sqrt(((drift-drift_obs)/drift_tol)^2+((beta-beta_obs)/beta_err)^2))
 #               or 'chi2' (mean ((t_model-t_obs)/sigma)^2 over the band). score<=1 = acceptable.
@@ -61,7 +61,7 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s: FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
+# ridge_fwhm_s: FWHM in time [s] of the synthetic burst drift in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
@@ -113,7 +113,7 @@ direction='down'                # 'down' (positive drift) or 'up'
 relation='nup'                  # 'nup', 'nuB' or 'nuUH'
 harmonics=[1]
 
-########### observed ridge and scoring ###########
+########### observed burst drift and scoring ###########
 obs_nu_start=550.0              # [MHz]
 obs_nu_end=1000.0               # [MHz]
 obs_t_start=0.0                 # [s]
@@ -133,4 +133,4 @@ relevant_frac=0.1               # top fraction of fits -> relevant_fits.csv
 n_best_plots=8
 plot_best_per_cos_theta=True
 extra_plots=False               # True: also the older _profiles and _radial figures
-ridge_fwhm_s=6.0                # synthetic ridge width [s]
+ridge_fwhm_s=6.0                # synthetic burst drift width [s]

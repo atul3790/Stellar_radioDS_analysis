@@ -2,7 +2,7 @@
 
 This walks through one session with the pipeline. You model an observed burst with a 3D loop, search for the best loop and corona, and compare a 1D radial model. The numbers below are from real runs (2026-12-15, open tube 2026-12-16). Each step takes seconds on a laptop.
 
-**The observed burst.** A ridge drifts from 550 to 1000 MHz over 0 → 225 s, which is about +2 MHz/s. It follows t = C + A (ν/812 MHz)^β with β = −2.48 ± 0.26. The star is AB Dor A (M★ = 0.86 M☉, R★ = 0.96 R☉). These values are already the defaults in `inputs/`, so you only need to set where the outputs go.
+**The observed burst.** The burst drifts from 550 to 1000 MHz over 0 → 225 s, which is about +2 MHz/s. It follows t = C + A (ν/812 MHz)^β with β = −2.48 ± 0.26. The star is AB Dor A (M★ = 0.86 M☉, R★ = 0.96 R☉). These values are already the defaults in `inputs/`, so you only need to set where the outputs go.
 
 ## 0. Get the code
 
@@ -14,7 +14,7 @@ python -m pip install -r requirements.txt
 
 ## 1. Write a parameter file
 
-Each launcher reads its settings from a template in `inputs/`. That file holds every setting with a short note, grouped by theme (paths, star, temperature, density, field, progenitor, emission, observed ridge, plotting), with the full guide at its top. Don't edit the template. Instead, make a small file of your own that lists only what you change, for example `my_runs/ABDor_3D_model.py`:
+Each launcher reads its settings from a template in `inputs/`. That file holds every setting with a short note, grouped by theme (paths, star, temperature, density, field, progenitor, emission, observed burst drift, plotting), with the full guide at its top. Don't edit the template. Instead, make a small file of your own that lists only what you change, for example `my_runs/ABDor_3D_model.py`:
 
 ```python
 basedir='/path/to/my_runs'      # outputs go under here
@@ -48,7 +48,7 @@ The main figure is `model_key.png`. It plots everything along the path, with the
 - (a) ν_p, ν_B and ν_UH;
 - (b) n_e and |B|;
 - (c) the progenitor speed against V_a, V_fast and C_s;
-- (d) the drift track over the observed ridge.
+- (d) the drift track over the observed burst drift.
 
 The grey band marks the segment that emits in the observed band.
 
@@ -66,7 +66,7 @@ The grey band marks the segment that emits in the observed band.
 
 ![field structure](docs/example/3D_model_Bfield.png)
 
-`model_DS.png` shows the track with its power-law fit, and the synthetic dynamic spectrum (grey scale; a Gaussian ridge of FWHM `ridge_fwhm_s` in time around the track, in arbitrary units), with the observed drift in orange.
+`model_DS.png` shows the track with its power-law fit, and the synthetic dynamic spectrum (grey scale; a Gaussian burst drift of FWHM `ridge_fwhm_s` in time around the track, in arbitrary units), with the observed drift in orange.
 
 ![dynamic spectrum](docs/example/3D_model_DS.png)
 

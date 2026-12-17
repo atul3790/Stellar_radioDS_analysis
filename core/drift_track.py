@@ -1,4 +1,4 @@
-"""Frequency-time tracks of a progenitor moving along a path, the observed power-law ridge, and fits.
+"""Frequency-time tracks of a progenitor moving along a path, the observed power-law burst drift, and fits.
 
 The same machinery serves the 1D and 3D models: a path is a strand coordinate s [Mm] in the
 direction of motion with the emitted frequency nu(s) and speed v(s) along it, and
@@ -6,7 +6,7 @@ direction of motion with the emitted frequency nu(s) and speed v(s) along it, an
 1D: s = R* |dh| / cos(theta) (theta: angle between the strand and the radial direction).
 3D: s is the arc length along the loop strand itself.
 
-Observed ridge: t(nu) = C + A (nu/nu_ref)^beta with t(nu_start)=t_start and t(nu_end)=t_end.
+Observed burst drift: t(nu) = C + A (nu/nu_ref)^beta with t(nu_start)=t_start and t(nu_end)=t_end.
 Timing uncertainty sigma(nu) = half-width of the beta +/- beta_err band, floored at sigma_floor.
 
 Importable: grid, obs_from_settings, observed_t, observed_sigma, fit_powerlaw, path_track, fit_path_grid, split_fits,
@@ -25,12 +25,12 @@ def grid(spec,log=False):
 	return np.atleast_1d(np.asarray(spec,dtype=object if any(v is None for v in np.atleast_1d(spec)) else float))
 
 def obs_from_settings(P):
-	"""Observed-ridge dict from launcher settings obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s."""
+	"""Observed burst-drift dict from launcher settings obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s."""
 	return dict(nu_start=P['obs_nu_start'],nu_end=P['obs_nu_end'],t_start=P['obs_t_start'],t_end=P['obs_t_end'],
 		beta=P['beta_obs'],beta_err=P['beta_err'],nu_ref=P['nu_ref'],sigma_floor=P['sigma_floor_s'])
 
 def observed_t(nu,obs,beta=None):
-	"""Observed ridge time [s] at nu [MHz]. obs: dict nu_start,nu_end,t_start,t_end,beta,nu_ref. beta overrides obs['beta']."""
+	"""Observed burst drift time [s] at nu [MHz]. obs: dict nu_start,nu_end,t_start,t_end,beta,nu_ref. beta overrides obs['beta']."""
 	b=obs['beta'] if beta is None else beta
 	x0,x1=(obs['nu_start']/obs['nu_ref'])**obs['beta'],(obs['nu_end']/obs['nu_ref'])**obs['beta']
 	A=(obs['t_end']-obs['t_start'])/(x1-x0);C=obs['t_start']-A*x0
@@ -85,11 +85,11 @@ def path_track(s,nu,v,nu_start,nu_end=None,t_start=0.0,nu_ref=812.0,extra=None):
 	return T
 
 def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0,score='chi2',drift_tol=0.25,speed_kw=None):
-	"""Fit the observed ridge with progenitors moving along one path, scanning B0 for every MHD mode.
+	"""Fit the observed burst drift with progenitors moving along one path, scanning B0 for every MHD mode.
 	s [Mm] in the direction of motion; ne [cm^-3] and B1 (|B| for B0=1, any normalisation) on s;
 	T_MK: temperature [MK], a scalar (isothermal) or an array on s (T(h) profile);
 	B0s: B0 grid [G]; modes: names from stellar_atmos.MODES ('constant' fits the best constant speed).
-	obs: observed-ridge dict (observed_t); nu_grid: frequencies from nu_start to nu_end.
+	obs: observed burst-drift dict (observed_t); nu_grid: frequencies from nu_start to nu_end.
 	score: 'chi2' = mean ((t_model-t_obs)/sigma)^2 over nu_grid;
 	       'drift_beta' = sqrt(((drift-drift_obs)/drift_tol)^2+((beta-beta_obs)/beta_err)^2).
 	speed_kw: mu, mu_e, rho_ratio, B_ratio, eta for stellar_atmos.mode_speed.
@@ -97,7 +97,7 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 	score, chi2, B0, B0_ok (B0 range with score<=1), edge (best B0 on the grid edge), v_med, t (on nu_grid), and on the
 	emitting segment at the best B0: B_emit (min, median, max |B| [G]), VA_med [Mm/s], nupnuB (min, median, max nu_p/nu_B)
 	('constant' with 'nup': B does not enter, so B0, B0_ok, edge and these are NaN);
-	for relation 'nup' also v_req (speed the observed ridge needs) and the fast-mode shock limits B0_crit (v_fast =
+	for relation 'nup' also v_req (speed the observed burst drift needs) and the fast-mode shock limits B0_crit (v_fast =
 	sqrt(v_A^2+c_s^2)) and B0_crit_par (v_fast = max(v_A, c_s)); T on nu_grid."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
 	t_obs=observed_t(nu_grid,obs);sig=observed_sigma(nu_grid,obs)
@@ -144,7 +144,7 @@ def fit_path_grid(s,ne,B1,T_MK,B0s,modes,obs,nu_grid,relation='nup',harmonic=1.0
 			nupnuB=(float(np.nanmin(r)),float(np.nanmedian(r)),float(np.nanmax(r))))
 		if m=='constant' and relation=='nup':out[m].update(B0=np.nan,B0_ok=(np.nan,np.nan),edge=np.nan,B_emit=(np.nan,)*3,VA_med=np.nan,nupnuB=(np.nan,)*3)
 	out['nu']=nu_grid;out['t_obs']=t_obs;out['sigma']=sig;out['s']=Sg[0];out['ne']=NEg[0];out['B1']=B1g if B1g.ndim==1 else B1g[0];out['T']=TG[0]
-	if relation=='nup':  # speed needed by the observed ridge and the fast-mode shock limit
+	if relation=='nup':  # speed needed by the observed burst drift and the fast-mode shock limit
 		v_req=np.gradient(G[0],t_obs);cs=mode_speed('fast',0*G[1],G[1],G[3],**kw)
 		out['v_req']=v_req
 		k=1e6*np.sqrt(mu0*kw['mu_e']*mp*G[1]*1e6)*1e4/G[2]  # B0 per unit v_A [G s/Mm]

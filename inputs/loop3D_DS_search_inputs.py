@@ -34,6 +34,22 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #               segment: occultation by the star and, with beam_direction, beaming (layer 2, min_obs_seg_frac).
 # diam_grid   : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (AR-sized: <= ~0.5).
 #               Geometry sketch: docs/vca3_geometry.png (README, 'VCA3 geometry').
+# aspect_grid : strand height ('dipole', 'VCA3'): apex height aspect*a above the chord midpoint, a = sin(diam/2)
+#               (classic: a semi-ellipse of half-width a; traced: the target apex of the traced line).
+# B0_grid     : field strengths [G] scanned in every fit (tuple -> log grid).
+# depth_frac  : VCA3 source depth d = min(depth_frac*diam, depth_max) [R*]: d of the VCA3 source, see Aschwanden 2019 [VCA3 only].
+# Ntwist_grid : VCA3 twist in turns N_twist over the loop: b = 2*pi*N_twist/L [1/R*] with L = pi*sin(diam/2) (the
+#               semicircle over the footpoints), Aschwanden 2019; None -> b = 0.1/d (default), 0.0 -> potential [VCA3 only].
+#               The tables give N_twist, b and Ntwist_strand = b*L_strand/(2*pi) (turns along the actual strand).
+# max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
+# n_loop      : points along each loop.
+# trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
+#               'open': trace_rmax is the outer end of the tube [R*].
+# open_diam_Mm: 'open': footpoint diameter of the tube [Mm].
+# open_q_grid : 'open': expansion indices q (area ~ r^q, B ~ r^-q on the axis; 2 = radial).
+# open_strand : 'open': footpoint offset of the path's field line from the axis [Mm]: + toward the observer, - away,
+#               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements).
+# ---- Field line selection [expert users only; check algorithm]
 # strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
 #               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
 #                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported and
@@ -52,21 +68,6 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # strand_seed : 'traced': random seed of the azimuths (int: reproducible; None: new draws every run).
 # strand_dchi2: 'traced': layer 1 keeps the best-scoring strand of each geometry x corona; at each placement layer 2
 #               takes, among the strands within strand_dchi2 of that score, the one with the largest obs_seg_frac.
-# aspect_grid : strand height ('dipole', 'VCA3'): apex height aspect*a above the chord midpoint, a = sin(diam/2)
-#               (classic: a semi-ellipse of half-width a; traced: the target apex of the traced line).
-# B0_grid     : field strengths [G] scanned in every fit (tuple -> log grid).
-# depth_frac  : VCA3 source depth d = min(depth_frac*diam, depth_max) [R*]: d of the VCA3 source, see Aschwanden 2019 [VCA3 only].
-# Ntwist_grid : VCA3 twist in turns N_twist over the loop: b = 2*pi*N_twist/L [1/R*] with L = pi*sin(diam/2) (the
-#               semicircle over the footpoints), Aschwanden 2019; None -> b = 0.1/d (default), 0.0 -> potential [VCA3 only].
-#               The tables give N_twist, b and Ntwist_strand = b*L_strand/(2*pi) (turns along the actual strand).
-# max_misalign: VCA3: reject loops whose median strand-to-field angle exceeds this [deg].
-# n_loop      : points along each loop.
-# trace_ds, trace_rmax : 'user': tracing step and outer radius [R*] (an open line ends at trace_rmax).
-#               'open': trace_rmax is the outer end of the tube [R*].
-# open_diam_Mm: 'open': footpoint diameter of the tube [Mm].
-# open_q_grid : 'open': expansion indices q (area ~ r^q, B ~ r^-q on the axis; 2 = radial).
-# open_strand : 'open': footpoint offset of the path's field line from the axis [Mm]: + toward the observer, - away,
-#               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements).
 # ---- progenitor and emission
 # modes       : progenitor modes to fit: 'fast','fast_par','alfven','tube','kink','sausage','constant' (best constant speed).
 #               With relation 'nup' a constant speed leaves B out of the fit: its B0 columns are empty and its figures
@@ -77,11 +78,11 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # rho_ratio, B_ratio, eta : kink/sausage external medium (as in stellar_atmos.mode_speed).
 # direction   : 'down' (apex -> footpoint, positive drift) or 'up' (footpoint -> apex).
 # relation    : 'nup', 'nuB' or 'nuUH'.  harmonics : list of harmonics.
-# ---- observed ridge
-# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end : start/end frequency [MHz] and time [s] of the observed ridge.
+# ---- observed burst drift
+# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end : start/end frequency [MHz] and time [s] of the observed burst drift.
 # beta_obs, beta_err, nu_ref : power law t = C + A (nu/nu_ref)^beta and its uncertainty.
 # sigma_floor_s : minimum timing uncertainty [s].
-# n_nu        : frequencies on which model and observed ridge are compared.
+# n_nu        : frequencies on which model and observed burst drift are compared.
 # n_proc      : processes for the grid scan (one loop geometry per job): 1 -> serial, None -> all cores.
 # score       : 'chi2' (mean ((t_model-t_obs)/sigma)^2 over the band) or 'drift_beta'
 #               (sqrt(((drift-drift_obs)/drift_tol)^2 + ((beta-beta_obs)/beta_err)^2)). score<=1 = acceptable.
@@ -111,7 +112,7 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS and _loop3D.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s: synthetic ridge width in the dynamic-spectrum plot [s].
+# ridge_fwhm_s: synthetic burst drift width in the dynamic-spectrum plot [s].
 ###############################################################
 import numpy as np
 
@@ -144,12 +145,6 @@ lon_grid=90.0
 tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
 diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc length in R*
 aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation
-strand='classic'                # 'classic' (dipole line / VCA3 semi-ellipse) or 'traced' (patch-sampled field lines)
-patch_frac=0.5                  # traced: patch radius / L_B
-n_sep_min=3.0                   # traced VCA3: min diam / depth
-n_strands=5                     # traced: random azimuths per geometry
-strand_seed=0                   # traced: random seed (None: new draws)
-strand_dchi2=0.1                # traced: score window for the layer-2 strand choice
 B0_grid=(30.0,5000.0,100)       # [G], fitted; tuple -> log grid
 depth_frac=[0.25,0.5]           # VCA3 source depth / diam
 depth_max=0.9                   # VCA3 depth cap [R*]
@@ -169,6 +164,14 @@ open_diam_Mm=50.0               # 'open': footpoint diameter [Mm]
 open_q_grid=[2.0,2.5,3.0,3.5,4.0]  # 'open': area ~ r^q, B ~ r^-q on the axis
 open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis)
 
+########### Field line selection [expert users only; check algorithm in GitHub] ###########
+strand='classic'                # 'classic' (dipole line / VCA3 semi-ellipse) or 'traced' (patch-sampled field lines)
+patch_frac=0.5                  # traced: patch radius / L_B
+n_sep_min=3.0                   # traced VCA3: min diam / depth
+n_strands=5                     # traced: random azimuths per geometry
+strand_seed=0                   # traced: random seed (None: new draws)
+strand_dchi2=0.1                # traced: score window for the layer-2 strand choice
+
 ########### progenitor and emission ###########
 modes=['fast','alfven','tube','constant']  # fitted modes
 rho_ratio=0.5                   # rho_e/rho_i (kink, sausage)
@@ -178,7 +181,7 @@ direction='down'                # 'down' (apex -> near footpoint) or 'up'
 relation='nup'                  # 'nup', 'nuB' or 'nuUH'
 harmonics=[1,2]
 
-########### observed ridge and scoring ###########
+########### observed burst drift and scoring ###########
 obs_nu_start=550.0              # [MHz]
 obs_nu_end=1000.0               # [MHz]
 obs_t_start=0.0                 # [s]
@@ -204,4 +207,4 @@ best_mode=None                  # None: best of any mode; or e.g. 'fast'
 relevant_frac=0.1               # top fraction of fits -> relevant_fits.csv
 plot_T_extra=[10.0]             # also plot the best model at these T [MK]
 extra_plots=False               # True: also the older _profiles and _radial figures
-ridge_fwhm_s=6.0                # synthetic ridge width [s]
+ridge_fwhm_s=6.0                # synthetic burst drift width [s]

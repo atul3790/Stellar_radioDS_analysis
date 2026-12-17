@@ -44,14 +44,14 @@ Settings left out of a copy keep the values here. Plain name=value lines, plus t
 # relation, harmonic : nu_obs = harmonic x ('nup' | 'nuB' | 'nuUH').
 # nu_start, nu_end, t_start : track start/end frequency [MHz] and start time [s]; None -> the observed values
 #               (nu_end None with show_obs False: run to the end of the height grid).
-# ---- observed ridge (reference overlay)
+# ---- observed burst drift (reference overlay)
 # show_obs, obs_nu_start, obs_nu_end, obs_t_start, obs_t_end, beta_obs, beta_err, nu_ref, sigma_floor_s :
 #               as in loop3D_DS_model_inputs.py.
 # ---- plotting
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s: FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
+# ridge_fwhm_s: FWHM in time [s] of the synthetic burst drift in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
@@ -108,7 +108,7 @@ nu_start=None                   # [MHz]; None -> obs_nu_start
 nu_end=None                     # [MHz]; None -> obs_nu_end
 t_start=None                    # [s]; None -> obs_t_start
 
-########### observed ridge ###########
+########### observed burst drift ###########
 show_obs=True
 obs_nu_start=550.0              # [MHz]
 obs_nu_end=1000.0               # [MHz]
@@ -121,4 +121,4 @@ sigma_floor_s=5.0               # minimum timing uncertainty [s]
 
 ########### plotting ###########
 extra_plots=False               # True: also the older _profiles and _radial figures
-ridge_fwhm_s=6.0                # synthetic ridge width [s]
+ridge_fwhm_s=6.0                # synthetic burst drift width [s]

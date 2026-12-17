@@ -4,7 +4,7 @@
 
 **Version 1 (v1.0, 2026-12-17).** V1 fixes the emission process per run (`relation`, `harmonics`) and fits it self-consistently to the data. It writes everything a mechanism study needs (ν_p/ν_B along the strand, the plasma and MHD speeds, and the line-of-sight and beam angles of the moving source); Version 2 is to use these to make the emission mechanism an output, and to add propagation (scattering, temporal and frequency broadening).
 
-Forward models and parameter searches for drifting coherent radio bursts on stars. A progenitor (MHD disturbance or constant-speed driver) moves along a coronal magnetic strand. The emitted frequency, harmonic × (ν_p | ν_B | ν_UH), changes with the local plasma along the way and traces a track in the dynamic spectrum. The searches fit that track to an observed ridge t = C + A (ν/ν_ref)^β.
+Forward models and parameter searches for drifting coherent radio bursts on stars. A progenitor (MHD disturbance or constant-speed driver) moves along a coronal magnetic strand. The emitted frequency, harmonic × (ν_p | ν_B | ν_UH), changes with the local plasma along the way and traces a track in the dynamic spectrum. The searches fit that track to an observed burst drift t = C + A (ν/ν_ref)^β.
 
 The main products of every model and of the best models of every search:
 
@@ -12,12 +12,12 @@ The main products of every model and of the best models of every search:
   - (a) the characteristic frequencies ν_p, ν_B and ν_UH, with the observed band and the emitting segment;
   - (b) n_e (left axis) and |B| (right axis);
   - (c) the progenitor speed with V_a, V_fast = √(V_a² + C_s²) and C_s;
-  - (d) the drift track over the observed ridge.
+  - (d) the drift track over the observed burst drift.
 - **`_DS.png`**: the track with its power-law fit, and a synthetic dynamic spectrum. The spectrum (grey scale) puts, at each frequency, a Gaussian in time of FWHM `ridge_fwhm_s` around the track (peak 1, arbitrary units: no emissivity or flux); the observed drift is orange dashed in both panels (left: with its β band in grey; right: with ±σ_t orange dotted).
 - **`_emiss-reg_3D.png`** and **`_emiss-reg_2Dproj.png`** (3D only): the emission region, the loop with its emitting segment, in 3D and projected on the observer's sky plane. In the 3D search these are named `likely_*`, since the search covers only the placements you give.
 - **`_Bfield.png`** (3D only): the chosen field model drawn with many field lines (`field_lines`), with the progenitor's strand; for dipole and VCA3 the lines start in footpoint patch 1 and end in patch 2, both outlined.
 - For constant-speed picks with `relation='nup'`, B does not enter the fit: the figures give the fitted n0, ppf, T and speed, and draw ν_B, ν_UH, |B|, V_a and V_fast as bands over the explored `B0_grid` range.
-- **`_speeds_mach.png`** (searches, ν_p): the speed the observed ridge needs against the MHD speeds, and the fast-mode Mach number.
+- **`_speeds_mach.png`** (searches, ν_p): the speed the observed burst drift needs against the MHD speeds, and the fast-mode Mach number.
 
 All figures share one style (`core/plot_style.py`): paper-size fonts, no grids, few ticks, legends kept clear of the data.
 
@@ -110,7 +110,7 @@ stellar_nuB_nup_nuUH_driftrate.py   radial n_e, B, nu_p, nu_B, nu_UH and gradien
 inputs/<script>_inputs.py           every setting of each launcher: guide on top, values below in themed sections
 core/                               worker modules
 EXAMPLE.md, docs/example/           worked example (AB Dor A) and its figures
-ALGORITHM.md                        algorithm of the four codes, flowcharts, role of each setting
+ALGORITHM.md, docs/flowcharts/      algorithm of the four codes, flowcharts (PNG), role of each setting
 CHANGELOG.md                        changes, newest first
 ```
 
@@ -123,7 +123,7 @@ Each launcher's INPUT block has one setting, `param_file`. By default it points 
 
 A copy only needs the settings it changes. Any setting it leaves out keeps the value in `inputs/`, and an unknown name stops the run. Besides `name=value` lines, a parameter file may define functions: `T_user(h)` (temperature), `B_user(h)` (1D field) and `Br`, `Bth`, `Bph` (3D field). Import numpy in the file if the functions use it.
 
-The templates keep the full parameter guide at the top. Below it, the values are grouped under the same themes (paths, star, temperature, density, field, progenitor, emission, observed ridge, plotting/outputs), with a short note beside each less obvious setting, so you need not scroll back up to the guide.
+The templates keep the full parameter guide at the top. Below it, the values are grouped under the same themes (paths, star, temperature, density, field, progenitor, emission, observed burst drift, plotting/outputs), with a short note beside each less obvious setting, so you need not scroll back up to the guide.
 
 ```bash
 python loop3D_DS_search.py /data/ABDor/3D_analysis/pipeline_params/ABDor_loop3D_search_run2.py
@@ -131,7 +131,7 @@ python loop3D_DS_search.py /data/ABDor/3D_analysis/pipeline_params/ABDor_loop3D_
 
 Each launcher changes into `basedir`, writes to `basedir/outdir`, and restores the working folder at the end.
 
-The observed ridge is given by:
+The observed burst drift is given by:
 
 - start and end frequency and time: `obs_nu_start`, `obs_nu_end`, `obs_t_start`, `obs_t_end`;
 - the power law: `beta_obs` ± `beta_err` at reference frequency `nu_ref`.
@@ -164,11 +164,11 @@ Grid settings in the searches can be written three ways:
 
 **(2) `loop3D_DS_search.py`**
 
-- For every geometry (footpoint separation; aspect; VCA3 depth and twist N_twist; with `strand='traced'`, the patch-sampled strands of each geometry; for `open`, each q in `open_q_grid`) and corona (T, n0, ppf, harmonic), it fits the emitting path to the observed ridge.
+- For every geometry (footpoint separation; aspect; VCA3 depth and twist N_twist; with `strand='traced'`, the patch-sampled strands of each geometry; for `open`, each q in `open_q_grid`) and corona (T, n0, ppf, harmonic), it fits the emitting path to the observed burst drift.
 - B0 is scanned for every mode. For `constant`, it fits the best speed analytically.
 - Score: `chi2` = mean((t_model − t_obs)/σ)² over the band, or `drift_beta` (below). A score ≤ 1 is acceptable.
 - For `nup` it also reports:
-  - the speed the observed ridge needs, v_req(ν);
+  - the speed the observed burst drift needs, v_req(ν);
   - the fast-mode shock limits: M_f ≥ 1 over the whole band needs B0 ≤ B0_crit (with V_fast) or B0 ≤ B0_crit,|| (with V_fast,|| = max(V_a, C_s)).
 - Two layers, emission then propagation:
   - **Layer 1, emission** (`relevant_fits.csv`, `irrelevant_fits.csv`): one row per fit (`fit_id`) × mode. For `dipole`, `VCA3` and `open` the fit does not depend on lat, lon or tilt (the corona is spherically symmetric), so it has no placement columns. For `user` fields the traced line changes with (lat, lon), so each placement is its own fit (with lat, lon, tilt); `tilt_grid`, `diam_grid` and `aspect_grid` are not used.
@@ -183,7 +183,7 @@ Grid settings in the searches can be written three ways:
 - `field_model` may be a list, e.g. `['open','VCA3']`. Each model is searched with its own grids into `outdir/<field_model>/` (all its tables and figures), and `outdir` gets the combined `relevant_fits.csv` (all models ranked together, with a `field_model` column) and `best_per_progen-mode.csv` (one row per model and mode).
 - Outputs:
   - `relevant_fits.csv`, `irrelevant_fits.csv` (layer 1), `relevant_obs[_<pattern>].csv`, `irrelevant_obs[_<pattern>].csv` (layer 2), and per study `best_per_progen-mode.csv`, `shock_check.csv`;
-  - `best_*` `_DS`, `_key`, `_Bfield` and `_speeds_mach`, and `likely_*` `_emiss-reg_3D` and `_emiss-reg_2Dproj` (the speed the observed ridge needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
+  - `best_*` `_DS`, `_key`, `_Bfield` and `_speeds_mach`, and `likely_*` `_emiss-reg_3D` and `_emiss-reg_2Dproj` (the speed the observed burst drift needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
 
 **(3a) `radial1D_DS_model.py`**
 
@@ -240,7 +240,7 @@ Units: lengths along the path in Mm, heights in R★ above the surface, B in G, 
 | `covers_band` | True if the emitted frequency along the path spans the observed band |
 | `path_Mm` | path length over the band [Mm] |
 | `h_start`, `h_end` | height at the first and last band frequency [R★] |
-| `vreq_min`, `vreq_med`, `vreq_max` (`nup`) | speed the observed ridge needs along the path [Mm/s] (1D: median only) |
+| `vreq_min`, `vreq_med`, `vreq_max` (`nup`) | speed the observed burst drift needs along the path [Mm/s] (1D: median only) |
 | `B0_crit_shock`, `B0_crit_shock_par` (`nup`) | largest B0 [G] for which the fast-mode Mach number v_req/V_fast > 1 over the whole band, with V_fast = √(V_a² + C_s²) and with max(V_a, C_s) |
 
 **Observability, layer 2** (3D search: `relevant_obs[_par|_perp].csv`, `irrelevant_obs[...]`). One row per band-covering fit × placement, best fit first, then largest `obs_seg_frac`. "relevant" rows belong to fits in `relevant_fits.csv`.

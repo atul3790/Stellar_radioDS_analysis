@@ -4,7 +4,7 @@ The corona is the two-component hydrostatic n_e(h) with a radial |B|(h): 'open',
 'multipole' or the user's B_user(h) (core/stellar_atmos.py, B_radial_1D). The progenitor moves along a strand tilted by theta from the radial direction:
 moving ds along the strand covers dh = ds cos(theta), so t = integral R* |dh| / (cos(theta) v), with v a constant
 speed or a local MHD speed. The emitted frequency harmonic x (nu_p | nu_B | nu_UH) gives the track, compared with the
-observed power-law ridge. (Successor of stellar_modDS_with_obs.py, Nov 8 2026.)
+observed power-law burst drift. (Successor of stellar_modDS_with_obs.py, Nov 8 2026.)
 
 Saves in basedir/outdir: <tag>_DS.png (tracks + synthetic dynamic spectrum), <tag>_key.png, <tag>_profiles.png (extra_plots),
 <tag>_tracks.csv and <tag>_summary.json. With several B models or B0 values, outdir keeps the combined _DS, _tracks.csv and

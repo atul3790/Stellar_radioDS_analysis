@@ -47,16 +47,6 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               within -90..90 deg. The footpoint order is chosen automatically so that the progenitor runs on the
 #               loop leg NEARER the observer: 'down' falls toward the near footpoint, 'up' rises from it to the top.
 # diam        : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (docs/vca3_geometry.png).
-# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
-#               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
-#                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported).
-#               'traced': a real field line of the AR bundle, started at the seed (strand_phi_deg, strand_rho) in the
-#                 footpoint-1 patch (radius patch_frac*L_B; L_B = source depth d for VCA3, diam for the dipole, whose
-#                 horizontal dipole then sits at depth diam); aspect is not used (the line's own aspect is reported).
-#                 Take the seed from a search's best_per_progen-mode.csv. VCA3 needs diam >= n_sep_min*d.
-#   strand_phi_deg: 'traced': seed azimuth [deg] from the baseline direction away from footpoint 2 (90: north for tilt 0).
-#   strand_rho  : 'traced': seed offset from the patch centre in units of L_B (0..patch_frac).
-#   patch_frac, n_sep_min : 'traced': patch radius / L_B; VCA3 minimum diam / depth.
 # aspect      : strand height ('dipole', VCA3 'classic'): semi-ellipse of half-width a = sin(diam/2), height aspect*a above the chord midpoint (1 = semicircle).
 # B0          : field strength [G] (meaning above).
 # vca_depth   : VCA3 source depth d [R*] (d of the VCA3 source, see Aschwanden 2019); None -> diam/2.
@@ -70,6 +60,17 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #               a number = its footpoint offset from the axis [Mm]: + toward the observer (for q > 2 the line then
 #                          bends toward the observer), - away from it, 0 = the axis; or
 #               (lat, lon) = its footpoint [deg], which must lie inside the footpoint circle; the line is traced outward.
+# ---- Field line selection [expert users only; check algorithm]
+# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
+#               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
+#                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported).
+#               'traced': a real field line of the AR bundle, started at the seed (strand_phi_deg, strand_rho) in the
+#                 footpoint-1 patch (radius patch_frac*L_B; L_B = source depth d for VCA3, diam for the dipole, whose
+#                 horizontal dipole then sits at depth diam); aspect is not used (the line's own aspect is reported).
+#                 Take the seed from a search's best_per_progen-mode.csv. VCA3 needs diam >= n_sep_min*d.
+#   strand_phi_deg: 'traced': seed azimuth [deg] from the baseline direction away from footpoint 2 (90: north for tilt 0).
+#   strand_rho  : 'traced': seed offset from the patch centre in units of L_B (0..patch_frac).
+#   patch_frac, n_sep_min : 'traced': patch radius / L_B; VCA3 minimum diam / depth.
 # ---- progenitor
 # mode        : 'constant', 'alfven', 'fast', 'fast_par', 'tube', 'kink' or 'sausage'.
 #               fast = sqrt(v_A^2+c_s^2) (across B); fast_par = max(v_A, c_s) (fast speed along B, field-tied source).
@@ -81,11 +82,11 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # nu_start, nu_end : track start/end frequency [MHz]; None -> obs_nu_start / obs_nu_end. nu_end None AND
 #               show_obs False -> run to the end of the path.
 # t_start     : track start time [s]; None -> obs_t_start.
-# ---- observed ridge (reference overlay)
-# show_obs    : draw the observed ridge.
-# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end : start/end frequency [MHz] and time [s] of the observed ridge.
+# ---- observed burst drift (reference overlay)
+# show_obs    : draw the observed burst drift.
+# obs_nu_start, obs_nu_end, obs_t_start, obs_t_end : start/end frequency [MHz] and time [s] of the observed burst drift.
 # beta_obs, beta_err, nu_ref : power law t = C + A (nu/nu_ref)^beta and its uncertainty.
-# sigma_floor_s : minimum timing uncertainty [s] (drawn as the ridge width).
+# sigma_floor_s : minimum timing uncertainty [s] (drawn as the burst drift width).
 # ---- plotting
 # view_lat_deg, view_lon_deg : observer direction in HGS [deg] (0,0 = disk centre seen from Earth).
 # beam_direction : emission pattern relative to the progenitor velocity, for what reaches the observer (layer 2):
@@ -104,7 +105,7 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 # extra_plots : False (default) saves the main figures only: _key (characteristic frequencies, n_e and |B|,
 #               progenitor vs MHD speeds, all vs s with h on top; plus the drift track), _DS and _loop3D.
 #               True also saves the older _profiles and _radial/_radial_UH figures.
-# ridge_fwhm_s : FWHM in time [s] of the synthetic ridge in the dynamic spectrum (fixed at every frequency).
+# ridge_fwhm_s : FWHM in time [s] of the synthetic burst drift in the dynamic spectrum (fixed at every frequency).
 ###############################################################
 import numpy as np
 
@@ -138,11 +139,6 @@ lon_deg=90.0
 tilt_deg=10.0                   # baseline axis from the latitude circle, -90..90 [deg]; near leg chosen automatically
 diam=0.5                        # footpoint separation, arc [R*]
 aspect=3.0                      # loop height / half separation
-strand='classic'                # 'classic' or 'traced' (dipole, VCA3)
-strand_phi_deg=0.0              # traced: seed azimuth [deg]
-strand_rho=0.0                  # traced: seed offset / L_B
-patch_frac=0.5                  # traced: patch radius / L_B
-n_sep_min=3.0                   # traced VCA3: min diam / depth
 B0=1060.0                       # [G]: dipole |B| at footpoints; VCA3 source strength; open: |B| on the axis at the surface
 vca_depth=0.25                  # VCA3 source depth [R*]; None -> diam/2
 vca_twist=0.0                   # VCA3 twist turns N_twist; None -> b = 0.1/depth; 0 = potential
@@ -160,6 +156,13 @@ open_diam_Mm=50.0               # 'open': footpoint diameter [Mm]
 open_q=2.0                      # 'open': area ~ r^q, B ~ r^-q on the axis (2 = radial)
 open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis), or (lat, lon) [deg]
 
+########### Field line selection [expert users only; check algorithm] ###########
+strand='classic'                # 'classic' or 'traced' (dipole, VCA3)
+strand_phi_deg=0.0              # traced: seed azimuth [deg]
+strand_rho=0.0                  # traced: seed offset / L_B
+patch_frac=0.5                  # traced: patch radius / L_B
+n_sep_min=3.0                   # traced VCA3: min diam / depth
+
 ########### progenitor ###########
 mode='fast'                     # 'constant','alfven','fast','fast_par','tube','kink','sausage'
 const_speed=2.0                 # [Mm/s], mode 'constant' only
@@ -175,7 +178,7 @@ nu_start=None                   # [MHz]; None -> obs_nu_start
 nu_end=None                     # [MHz]; None -> obs_nu_end
 t_start=None                    # [s]; None -> obs_t_start
 
-########### observed ridge ###########
+########### observed burst drift ###########
 show_obs=True
 obs_nu_start=550.0              # [MHz]
 obs_nu_end=1000.0               # [MHz]
@@ -194,4 +197,4 @@ beam_deg=60.0                   # beam half-width [deg] (only with beam_directio
 cam_view=None                   # (lat, lon) of the 3D camera [deg]; None = auto
 field_lines=30                  # field lines in the separate _Bfield.png; 0 = none
 extra_plots=False               # True: also the older _profiles and _radial figures
-ridge_fwhm_s=6.0                # synthetic ridge width [s]
+ridge_fwhm_s=6.0                # synthetic burst drift width [s]

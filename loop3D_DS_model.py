@@ -4,7 +4,7 @@ Builds a magnetic loop at an AR (lat, lon, tilt, footpoint separation, aspect) w
 field line of the user's field ('user') or a strand of an open flux tube ('open') (core/loop3d.py), fills it with the isothermal hydrostatic n_e(h) and lets a progenitor run along the strand
 (apex -> footpoint or footpoint -> apex) at a constant speed or a local MHD speed. The emitted frequency
 harmonic x (nu_p | nu_B | nu_UH) along the strand and t = integral ds/v give the track, compared with the
-observed power-law ridge t = C + A (nu/nu_ref)^beta.
+observed power-law burst drift t = C + A (nu/nu_ref)^beta.
 
 Saves in basedir/outdir: <tag>_DS.png (track + synthetic dynamic spectrum), <tag>_emiss-reg_3D.png and <tag>_emiss-reg_2Dproj.png (emission region in 3D, and on the observer
 views), <tag>_Bfield.png (field lines of the model, field_lines > 0), <tag>_profiles.png (h, n_e, |B|, speeds, frequencies along the path), <tag>_radial.png/_radial_UH.png,

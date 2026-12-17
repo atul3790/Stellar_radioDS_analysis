@@ -1,11 +1,11 @@
 """Figures shared by the 1D and 3D dynamic-spectrum models.
 
 Importable:
-	plot_track_DS(tracks,obs,savepath,title,...)      : t-nu tracks over the observed ridge + synthetic dynamic spectrum
+	plot_track_DS(tracks,obs,savepath,title,...)      : t-nu tracks over the observed burst drift + synthetic dynamic spectrum
 	plot_key(path,tr,obs,savepath,title,...)          : KEY FIGURE: nu_p, nu_B, nu_UH; |B|, n_e; progenitor vs V_a, V_fast, C_s
 	                                                    (all vs s, with h on the top axis) and the t-nu track
 	plot_path_profiles(tr,T_MK,savepath,title,...)    : h, n_e, |B|, T, speeds and frequencies along the progenitor path
-	plot_speeds_mach(fit,mode,T_MK,savepath,...)      : speed the observed ridge needs vs MHD speeds, fast Mach number
+	plot_speeds_mach(fit,mode,T_MK,savepath,...)      : speed the observed burst drift needs vs MHD speeds, fast Mach number
 	plot_radial_diagnostics(h,ne,B1,B0lo,B0hi,h_band,obs,savepath,savepath_UH,title,field_label,Rstar_Mm,harmonic)
 	                                                  : n_e, |B|, nu_p, nu_B, nu_UH, ratios and gradients vs radial height
 """
@@ -21,7 +21,7 @@ from drift_track import observed_t,observed_sigma
 @fonts
 def plot_track_DS(tracks,obs,savepath,title='',ridge_fwhm_s=6.0,show_fit=True):
 	"""tracks: list of (label, track dict from path_track; optional bool array seen = points the observer receives,
-	unseen parts drawn faint and left out of the synthetic spectrum). obs: observed-ridge dict or None.
+	unseen parts drawn faint and left out of the synthetic spectrum). obs: observed burst-drift dict or None.
 	Left: t-nu tracks with their power-law fits, the observed drift (orange dashed) and its beta band (grey). Right: synthetic dynamic spectrum
 	(grey scale: at each frequency a Gaussian in time of FWHM ridge_fwhm_s around the track, peak 1, arbitrary units),
 	observed drift orange dashed and its +-sigma_t orange dotted if obs."""
@@ -57,7 +57,7 @@ def plot_track_DS(tracks,obs,savepath,title='',ridge_fwhm_s=6.0,show_fit=True):
 		b.plot(observed_t(no,obs),no,'--',color='darkorange',lw=1.5,label='observed drift')
 		b.plot(observed_t(no,obs)-sg,no,':',color='darkorange',lw=2,label=r'observed $\pm\sigma_t$');b.plot(observed_t(no,obs)+sg,no,':',color='darkorange',lw=2)
 		b.legend(loc='upper left')
-	b.set_xlabel('Time, $t$ (s)');b.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');b.set_title('Synthetic dynamic spectrum (ridge FWHM %g s)'%ridge_fwhm_s)
+	b.set_xlabel('Time, $t$ (s)');b.set_ylabel(r'$\nu_{\rm obs}$ (MHz)');b.set_title('Synthetic dynamic spectrum (burst drift FWHM %g s)'%ridge_fwhm_s)
 	fig.suptitle(title);finish(fig);fig.savefig(savepath,dpi=140);plt.close(fig)
 
 def _htk(h,s2h,h2s,s,n=5,gap=0.12):
@@ -72,9 +72,9 @@ def plot_key(path,tr,obs,savepath,title='',harmonic=1.0,relation='nup',speed_kw=
 	"""Key figure along the whole progenitor path, x = path coordinate s [Mm] (bottom) and radial height h [R*] (top);
 	h(s) must be monotonic (true for both 3D loop legs and the 1D strand). The emitting part (the track) is shaded.
 	(a) nu_p, nu_B, nu_UH and the emitted frequency harmonic x relation, with the observed band;
-	(b) n_e (left axis) and |B| (right axis); (c) progenitor speed with V_a, V_fast = sqrt(V_a^2+C_s^2) and C_s; (d) t-nu track over the observed ridge.
+	(b) n_e (left axis) and |B| (right axis); (c) progenitor speed with V_a, V_fast = sqrt(V_a^2+C_s^2) and C_s; (d) t-nu track over the observed burst drift.
 	path: dict h [R*], s [Mm], ne [cm^-3], B [G], T [MK] (array or scalar), v [Mm/s] in the order of motion.
-	tr: track dict from path_track, carrying h (optional bool 'seen'). obs: observed-ridge dict or None. Saves savepath.
+	tr: track dict from path_track, carrying h (optional bool 'seen'). obs: observed burst-drift dict or None. Saves savepath.
 	B_range=(B0_lo, B0_hi): path['B'] is |B| for B0 = 1 and B is not constrained (constant speed with nu_p): every
 	B-dependent curve (nu_B, nu_UH, |B|, V_a, V_fast) is drawn as a band over that B0 range."""
 	kw=dict(mu=0.60,mu_e=1.18);kw.update(speed_kw or {})
@@ -127,7 +127,7 @@ def plot_path_profiles(tr,T_MK,savepath,title='',speed_kw=None,Rstar_Mm=0.96*695
 
 @fonts
 def plot_speeds_mach(fit,mode,T_MK,savepath,speed_kw=None,B_range=None):
-	"""Speed the observed ridge needs along the strand vs MHD speeds at the best B0, and the fast Mach number
+	"""Speed the observed burst drift needs along the strand vs MHD speeds at the best B0, and the fast Mach number
 	at the best B0 with v_fast = sqrt(v_A^2+c_s^2) (solid) and max(v_A, c_s) (dashed), at B0_crit (solid) and at
 	B0_crit_par (dashed).
 	fit: fit_path_grid output with v_req (relation 'nup'). B_range=(B0_lo, B0_hi): B not constrained (constant-speed

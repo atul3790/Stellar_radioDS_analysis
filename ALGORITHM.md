@@ -1,6 +1,6 @@
 # Algorithm of the four codes (Version 1)
 
-This file describes how each code works, step by step, and what each setting does in it. The physics and the output columns are in [README.md](README.md); a worked example is in [EXAMPLE.md](EXAMPLE.md). Setting names are those of the parameter files in `inputs/`.
+This file describes how each code works, step by step, and what each setting does in it. The physics and the output columns are in [README.md](README.md); a worked example is in [EXAMPLE.md](EXAMPLE.md). Setting names are those of the parameter files in `inputs/`. The flowcharts are PNGs in `docs/flowcharts/`.
 
 Contents:
 
@@ -17,18 +17,7 @@ Contents:
 
 All four codes follow one chain: path → plasma → emitted frequency → progenitor speed → arrival time.
 
-```mermaid
-flowchart LR
-  A["path s(h)<br/>3D strand or 1D tilted ray"] --> B["corona n_e(h), T(h)<br/>T_profile, T_MK / T_grid, n0, ppf"]
-  A --> C["field |B|(s)<br/>field_model / B_models, B0"]
-  B --> D["emitted frequency<br/>harmonic x (nu_p | nu_B | nu_UH)<br/>relation"]
-  C --> D
-  B --> E["progenitor speed v(s)<br/>mode / modes"]
-  C --> E
-  D --> F["track t(nu) = t_start + integral ds/v<br/>from nu_start to nu_end"]
-  E --> F
-  F --> G["compare with the observed ridge<br/>t = C + A (nu/nu_ref)^beta"]
-```
+![Model chain shared by all four codes](docs/flowcharts/fig1_shared_chain.png)
 
 **Corona** (`core/stellar_atmos.py`). Two hydrostatic components with total base density `n0` and plane-parallel (AR) fraction `ppf`; the star is set by `Mstar`, `Rstar`, `mu`. `T_profile='isothermal'` uses one T per run (`T_MK`, or each value of `T_grid`); `'user'` integrates hydrostatic equilibrium for your `T_user(h)`, and the sound speed uses the local T.
 
@@ -36,29 +25,17 @@ flowchart LR
 
 **Progenitor speed** (`mode`/`modes`, `rho_ratio`, `B_ratio`, `eta`). `alfven` V_A = B/√(μ0 ρ); `fast` √(V_A² + C_s²); `fast_par` max(V_A, C_s); `tube`, `kink` and `sausage` from the external-medium ratios; `constant` a fixed speed (`const_speed` in the model codes, fitted in the searches).
 
-**Observed ridge** (`obs_nu_start`, `obs_nu_end`, `obs_t_start`, `obs_t_end`, `beta_obs`, `beta_err`, `nu_ref`). t(ν) = C + A (ν/ν_ref)^β through the two end points. The timing uncertainty σ_t(ν) is half the width of the β ± β_err band, floored at `sigma_floor_s`.
+**Observed burst drift** (`obs_nu_start`, `obs_nu_end`, `obs_t_start`, `obs_t_end`, `beta_obs`, `beta_err`, `nu_ref`). t(ν) = C + A (ν/ν_ref)^β through the two end points. The timing uncertainty σ_t(ν) is half the width of the β ± β_err band, floored at `sigma_floor_s`.
 
 **Fitting one path** (`fit_path_grid` in `core/drift_track.py`), used by both searches:
 
-```mermaid
-flowchart TD
-  P["one path: s, n_e, |B| for B0 = 1, T"] --> Q{"does nu(s) cross the band<br/>monotonically?<br/>(nuB/nuUH: for every B0)"}
-  Q -- no --> X["covers_band = False<br/>no fit"]
-  Q -- yes --> R["resample s, n_e, B, T on n_nu<br/>band frequencies"]
-  R --> S["for every mode and every B0 in B0_grid:<br/>t_model(nu) = t_obs(nu_start) + integral ds/v"]
-  R --> K["constant: weighted least squares for 1/v<br/>(score='drift_beta': end-point speed)"]
-  S --> T["score per B0<br/>chi2 = mean(((t_model - t_obs)/sigma_t)^2)<br/>or drift_beta"]
-  K --> T
-  T --> U["best B0 (min score), B0_lo..B0_hi (score <= 1),<br/>B0_at_edge, vmed"]
-  U --> V["at the best B0, on the emitting segment:<br/>B_emit min/med/max, VA_emit_med, nu_p/nu_B min/med/max"]
-  V --> W["nup only: v_req(nu) of the observed ridge,<br/>B0_crit_shock, B0_crit_shock_par"]
-```
+![fit_path_grid: fitting one path](docs/flowcharts/fig2_fit_path_grid.png)
 
 - `score='chi2'` (3D default): χ² = mean(((t_model − t_obs)/σ_t)²) over `n_nu` frequencies. ≤ 1 means the model stays inside the observed timing uncertainty on average.
 - `score='drift_beta'` (1D default): √(((drift − drift_obs)/`drift_tol`)² + ((β − β_obs)/β_err)²), comparing the mean drift and the power-law index of the model track.
 - **Constant speed.** The speed is fitted, not scanned: t_model = t_obs[0] + k·Δs with k = 1/v from the σ-weighted least squares. With `nup` the path, and so the score, do not depend on B0. The B0 columns are then left empty, and the figures draw the B-dependent curves as bands over the explored `B0_grid`. The constant speed competes with the MHD modes only through its score.
 - `B0_grid` (tuple → log grid) sets which field strengths are scanned. A best B0 on the grid edge is flagged (`B0_at_edge`), and the searches do not plot such fits.
-- **Shock check** (`nup`). v_req(ν) is the speed the observed ridge needs along the path. B0_crit is the largest B0 with fast-mode Mach number v_req/V_fast ≥ 1 everywhere in the band (B0_crit_par with V_fast = max(V_A, C_s)).
+- **Shock check** (`nup`). v_req(ν) is the speed the observed burst drift needs along the path. B0_crit is the largest B0 with fast-mode Mach number v_req/V_fast ≥ 1 everywhere in the band (B0_crit_par with V_fast = max(V_A, C_s)).
 
 **Observability** (`observability` in `core/loop3d.py`, 3D only; `view_lat_deg`, `view_lon_deg`, `beam_direction`, `beam_deg`). A point is unocculted if it is not behind the star for the observer. With `beam_direction='par'` it also needs the angle between the motion and the direction to the observer ≤ `beam_deg`; with `'perp'` it needs |angle − 90°| ≤ `beam_deg`. obs_seg_frac is the fraction of the emitting segment that passes. Observability never changes the fit or the synthetic spectrum.
 
@@ -68,24 +45,7 @@ flowchart TD
 
 One loop, one corona, one progenitor: the forward model.
 
-```mermaid
-flowchart TD
-  A["param_file -> settings P"] --> B["build_loop(field_model, lat_deg, lon_deg, tilt_deg,<br/>diam, aspect, B0, vca_depth, vca_twist, strand ...)"]
-  B --> C{"field_model"}
-  C -- dipole --> D1["classic: depth solved from aspect,<br/>loop = field line through both feet<br/>traced: dipole at depth diam, line from the seed"]
-  C -- VCA3 --> D2["two sources at depth d, twist b = 2 N_twist / sin(diam/2)<br/>classic: semi-ellipse of aspect, misalignment reported<br/>traced: line from the seed (strand_phi_deg, strand_rho)"]
-  C -- open --> D3["open tube A ~ r^open_q, strand open_strand,<br/>to trace_rmax"]
-  C -- user --> D4["RK4 field line of Br, Bth, Bph<br/>from (lat_deg, lon_deg)"]
-  D1 --> E["near_leg_tilt: tilt or tilt+180 so the path<br/>runs on the leg nearer the observer (direction)"]
-  D2 --> E
-  D3 --> F
-  D4 --> F
-  E --> F["loop_path: s from apex to foot (down) or foot to apex (up)"]
-  F --> G["n_e(h(s)), T(h(s)); nu(s) = harmonic x relation;<br/>v(s) = mode_speed(mode)"]
-  G --> H["path_track: t(nu) from nu_start to nu_end, t_start"]
-  H --> I["observability: unocculted, par, perp per track point"]
-  I --> J["figures: _DS, _key, _emiss-reg_3D/_2Dproj, _Bfield;<br/>_track.csv, _summary.json"]
-```
+![loop3D_DS_model.py flow](docs/flowcharts/fig3_loop3D_model.png)
 
 What each geometry setting does:
 
@@ -104,9 +64,21 @@ What each geometry setting does:
 | `open_diam_Mm`, `open_q`, `open_strand` | open tube: foot diameter, expansion index, strand offset or footpoint. |
 | `direction` | `down` (apex → foot, positive drift) or `up`. |
 | `nu_start`, `nu_end`, `t_start` | the frequency range and start time of the model track. |
-| `show_obs` and the `obs_*` settings | draw the observed ridge for comparison (no fit). |
+| `show_obs` and the `obs_*` settings | draw the observed burst drift for comparison (no fit). |
 | `view_lat_deg`, `view_lon_deg`, `beam_direction`, `beam_deg` | observer and beaming (§1). |
-| `cam_view`, `field_lines`, `extra_plots`, `ridge_fwhm_s` | figure options: 3D camera, number of field lines in `_Bfield`, extra profile figures, width of the synthetic ridge. |
+| `cam_view`, `field_lines`, `extra_plots`, `ridge_fwhm_s` | figure options: 3D camera, number of field lines in `_Bfield`, extra profile figures, width of the synthetic burst drift. |
+
+**Outputs** (in basedir/outdir, file names start with `out_tag`):
+
+| file | made when | content |
+|---|---|---|
+| `_DS.png` | always | t–ν track with its power-law fit, synthetic dynamic spectrum, observed burst drift if `show_obs` |
+| `_key.png` | always | (a) h(s), (b) n_e and \|B\|, (c) progenitor speed with V_a, V_fast, C_s, (d) track over the observed burst drift |
+| `_emiss-reg_3D.png`, `_emiss-reg_2Dproj.png` | always | loop and emitting segment in 3D and projected for the observer, with beaming |
+| `_Bfield.png` | `field_lines` > 0 | field structure around the loop |
+| `_profiles.png`, `_radial.png`, `_radial_UH.png` | `extra_plots` | profiles along the path; ν_p, ν_B, ν_UH versus height |
+| `_track.csv` | always | tabulated track: t_s, nu_MHz, s_Mm, h_Rstar, ne_cm3, B_G, T_MK, v_Mm_s, visible, obs_par, obs_perp |
+| `_summary.json` | always | settings and track summary (tilt_baseline_deg, duration_s, mean_drift_MHz_s, beta, emitting_obs_seg_frac, ...) |
 
 ---
 
@@ -116,23 +88,7 @@ The 3D search fits every geometry × corona × B0 for every mode in two layers, 
 
 ### 3.1 Overview
 
-```mermaid
-flowchart TD
-  A["param_file -> P; field_model may be a list<br/>(one subfolder each)"] --> B["_geoms: diam_grid x aspect_grid<br/>(VCA3 x depth_frac (cap depth_max) x Ntwist_grid;<br/>open: open_q_grid; user: one)"]
-  B --> C{"strand = 'traced'?"}
-  C -- yes --> D["strand_family per (diam, depth, N_twist):<br/>n_strands random azimuths, seeds that reach<br/>each aspect and close in patch 2 (3.2)<br/>VCA3: skip diam < n_sep_min x depth"]
-  C -- no --> E["one strand per geometry"]
-  D --> F
-  E --> F["placements = lat_grid x lon_grid x tilt_grid"]
-  F --> G["per geometry (n_proc workers):<br/>build every strand at every placement"]
-  G --> H["LAYER 1 (emission), per corona<br/>T_grid x n0_grid x ppf_grid x harmonics:<br/>fit_path_grid on each strand (placement-free);<br/>keep the best-scoring strand"]
-  H --> I["LAYER 2 (observability), per placement and beam pattern:<br/>strands within strand_dchi2 of the best -><br/>pick the one with max obs_seg_frac"]
-  I --> J["split_fits: long table (fit x mode), ranked by score;<br/>best relevant_frac of band-covering fits -> relevant_fits.csv"]
-  J --> K["write_obs per study (beam_direction 'both' -> par/, perp/):<br/>relevant_obs / irrelevant_obs, seen = obs_seg_frac >= min_obs_seg_frac"]
-  K --> L["summarize: acceptable = covers band, seen somewhere,<br/>VCA3 classic: misalign_med <= max_misalign<br/>-> best_per_progen-mode.csv, shock_check.csv"]
-  L --> M["picks: best ranked (of best_mode if set), B0 not at edge;<br/>plus one per plot_T_extra temperature"]
-  M --> N["plot_pick: rebuild loop at its best placement and strand,<br/>refit on the full path, figures + JSON + npz"]
-```
+![loop3D_DS_search.py flow](docs/flowcharts/fig4_loop3D_search.png)
 
 Why two layers: for `dipole`, `VCA3` and `open` the corona is spherically symmetric and the field is placed relative to the footpoints, so B(s), n_e(s) and the fit are the same at every (lat, lon, tilt). The fit is done once per geometry × corona (layer 1), and the placements only decide what reaches the observer (layer 2). A `user` field is fixed on the star, so its traced line changes with (lat, lon): there every placement is its own fit and carries lat, lon, tilt in layer 1.
 
@@ -140,18 +96,7 @@ Why two layers: for `dipole`, `VCA3` and `open` the corona is spherically symmet
 
 An active region is a bundle, not one line. Each footpoint gets a circular patch on the surface; the strands are field lines that start in patch 1 and end in patch 2.
 
-```mermaid
-flowchart TD
-  A["(diam, depth d, N_twist) in the canonical frame<br/>AR at lat 0, lon 0, baseline along +y"] --> B["L_B = d (VCA3) or diam (dipole at depth diam)<br/>patch radius = patch_frac x L_B"]
-  B --> C{"VCA3 and diam < n_sep_min x d ?"}
-  C -- yes --> X["skip geometry (log line)"]
-  C -- no --> D["draw n_strands azimuths phi ~ U(0, 360)<br/>(rng seeded by strand_seed and the geometry index)"]
-  D --> E["per phi: trace lines from K = 8 offsets<br/>rho = 0 .. patch radius"]
-  E --> F["keep lines that land inside patch 2;<br/>aspect of each = (r_apex - cos(diam/2)) / sin(diam/2)"]
-  F --> G["per target aspect in aspect_grid:<br/>interpolate rho between the bracketing lines,<br/>trace again, keep if it closes in patch 2"]
-  G --> H["seeds {aspect: [(phi, rho/L_B, achieved aspect)]}"]
-  H --> I["build_loop: trace the seed once (cached),<br/>rotate rigidly to each placement R = [c d c x d]"]
-```
+![Traced strands: strand_family](docs/flowcharts/fig5_traced_strands.png)
 
 - **`patch_frac`** sets how far from the patch centre a strand may start. For VCA3, B_r falls as (1 + (ρ/d)²)^−3/2, so 0.5 keeps B_r ≥ 0.72 of the peak (0.77 → 0.5; 1.0 → 0.35).
 - **`n_sep_min`** keeps the polarities apart: the other source adds 22–25 % of |B| at a footpoint for diam/d = 2, 11–12 % for 3 and 6–7 % for 4. It also stops sources being buried deeper than an AR allows.
@@ -177,7 +122,7 @@ flowchart TD
 | open tube | `open_diam_Mm`, `open_q_grid`, `open_strand` | foot diameter, expansion indices, strand offset [Mm] |
 | progenitor | `modes`, `rho_ratio`, `B_ratio`, `eta`, `direction` | modes fitted; kink/sausage medium; path direction |
 | emission | `relation`, `harmonics` | one relation per run; harmonics scanned |
-| ridge | `obs_*`, `beta_obs`, `beta_err`, `nu_ref`, `sigma_floor_s`, `n_nu` | observed ridge, timing uncertainty, number of band frequencies |
+| burst drift | `obs_*`, `beta_obs`, `beta_err`, `nu_ref`, `sigma_floor_s`, `n_nu` | observed burst drift, timing uncertainty, number of band frequencies |
 | score | `score`, `drift_tol` | `chi2` or `drift_beta` (`drift_tol` is its drift scale [MHz/s]) |
 | observer | `view_lat_deg`, `view_lon_deg`, `beam_direction`, `beam_deg`, `min_obs_seg_frac` | layer 2 |
 | ranking | `relevant_frac`, `best_mode` | share of band-covering fits saved as relevant; mode restriction of the picks |
@@ -188,19 +133,29 @@ flowchart TD
 
 `plot_pick` rebuilds the pick's loop at its best seen placement (with the strand chosen there), refits it on the full-resolution path and plots it. For MHD modes B0 is the refitted best value. For `constant` with `nup`, B0 is not constrained: the title gives the fitted speed with "B0 not constrained (explored lo–hi G)", the ν_B, ν_UH, |B|, V_a and V_fast curves become bands over the `B0_grid` range, the colour bars show |B|/B0, and the JSON keeps `B0_explored_G` with B0 empty.
 
+### 3.5 Outputs
+
+Folders: basedir/outdir, then `<field_model>/` when `field_model` lists several (outdir then also gets the combined `relevant_fits.csv` and `best_per_progen-mode.csv`), then `par/` and `perp/` when `beam_direction='both'`. Column definitions: README, "Output tables (CSV columns)".
+
+| file | layer | made when | content |
+|---|---|---|---|
+| `relevant_fits.csv`, `irrelevant_fits.csv` | 1 | always | tabulated: one row per fit_id × progen_mode, ranked by score; geometry (diam, aspect, depth, N_twist, open_q, strand_phi_deg, strand_rho), corona (T_MK, n0, ppf, harm), fit (score, chi2, B0, B0_lo, B0_hi, vmed, B0_at_edge, B_emit_*, VA_emit_med, nup_nuB_*), path_Mm, h_start, h_end, and for `nup` vreq_*, B0_crit_shock(_par). The best `relevant_frac` of the band-covering rows are relevant. |
+| `relevant_obs[_<beam>].csv`, `irrelevant_obs[_<beam>].csv` | 2 | always | tabulated: one row per fit_id × placement: fit_id, fit_rank, lat, lon, tilt, tilt_baseline, obs_seg_frac, los_med_deg, beam_angle_med_deg, seen, foot1/2_lat/lon, and for `traced` strand_phi_deg, strand_rho, strand_score |
+| `best_per_progen-mode.csv` | 1+2 | an acceptable fit exists | tabulated: best seen (and, VCA3 classic, aligned) fit of each mode with its best placement |
+| `shock_check.csv` | 1+2 | `relation='nup'` | tabulated per T_MK: n, B0crit_med, B0crit_max, B0crit_par_med, B0crit_par_max, vreq_med |
+| `best_DS.png`, `best_key.png` | picks | always | the pick `best` (best rank, or of `best_mode`, B0 not at the grid edge), as in §2 |
+| `likely_emiss-reg_3D.png`, `likely_emiss-reg_2Dproj.png` | picks | always | emitting segment at the pick's best seen placement ("likely": only the searched placements were tried) |
+| `best_Bfield.png` | picks | `field_lines` > 0 | field structure |
+| `best_speeds_mach.png` | picks | `relation='nup'` | speed the burst drift needs vs V_a, V_fast, C_s, and the fast Mach number |
+| `best_profiles.png`, `best_radial.png`, `best_radial_UH.png` | picks | `extra_plots` | as in §2 |
+| `best_model.json`, `best_arrays.npz` | picks | always | the pick's fit row and refit summary; track and fit arrays |
+| `best_T<T>_*`, `likely_T<T>_*` (same set) | picks | `plot_T_extra` set (isothermal) | best pick at each extra temperature (misalignment ignored) |
+
 ---
 
 ## 4. `radial1D_DS_model.py`
 
-```mermaid
-flowchart TD
-  A["param_file -> P"] --> B["height grid h_min..h_max step dh;<br/>path s = R* |dh| / cos_theta (direction)"]
-  B --> C["corona n_e(h), T(h)"]
-  C --> D["for each B model in B_models and B0 in B0_list:<br/>B(h) = B_radial_1D (L_B, alpha, open_closed_ratio,<br/>multipole_coeff, or B_user)"]
-  D --> E["nu(h) = harmonic x relation; v(h) = mode_speed(mode)"]
-  E --> F["path_track from nu_start to nu_end"]
-  F --> G["outdir: combined _DS, _tracks.csv, _summary.json;<br/>per model subfolder: _DS, _key, (_profiles)"]
-```
+![radial1D_DS_model.py flow](docs/flowcharts/fig6_radial1D_model.png)
 
 | setting | role |
 |---|---|
@@ -209,26 +164,43 @@ flowchart TD
 | `h_min`, `h_max`, `dh` | height range and step [R★] |
 | `cos_theta` | strand inclination: a step ds climbs dh = ds cos θ |
 | `mode`, `const_speed`, `direction`, `relation`, `harmonic` | progenitor and emission |
-| `nu_start`, `nu_end`, `t_start`, `show_obs`, `obs_*` | track range and the observed ridge drawn for comparison |
+| `nu_start`, `nu_end`, `t_start`, `show_obs`, `obs_*` | track range and the observed burst drift drawn for comparison |
+
+**Outputs** (in basedir/outdir, file names start with `out_tag`; with several tracks, one subfolder per (B model, B0)):
+
+| file | where | made when | content |
+|---|---|---|---|
+| `_DS.png` | outdir | always | all tracks together, synthetic dynamic spectrum, observed burst drift if `show_obs` |
+| `_DS.png` | subfolder | several tracks | that track alone |
+| `_key.png` | subfolder (outdir if one track) | always | h(s), n_e and \|B\|, progenitor speed, track over the observed burst drift |
+| `_profiles.png` | subfolder (outdir if one track) | `extra_plots` | profiles along the path |
+| `_tracks.csv` | outdir | always | tabulated: every track point of every (B model, B0) |
+| `_summary.json` | outdir | always | settings and per-track summary (h_start_Rstar, h_end_Rstar, duration_s, mean_drift_MHz_s, beta, path_Mm, v_med_Mm_s, v_radial_med_Mm_s) |
 
 ---
 
 ## 5. `radial1D_DS_search.py`
 
-```mermaid
-flowchart TD
-  A["param_file -> P; each B model in B_models<br/>gets its own subfolder"] --> B["field_specs: B model x L_B_grid<br/>(x alpha_grid, open_closed_ratio_grid where used)"]
-  B --> C["grid: specs x T_grid x n0_grid x ppf_grid<br/>x harmonics x cos_theta_grid (n_proc workers)"]
-  C --> D["per grid point: path for cos_theta, n_e, B for B0 = 1;<br/>fit_path_grid over B0_grid for every mode<br/>(user B model: one B0 = 1)"]
-  D --> E["split_fits -> relevant_fits.csv / irrelevant_fits.csv"]
-  E --> F["best_per_progen-mode.csv; best_per_cos_theta.csv;<br/>best_score_vs_cos_theta.png"]
-  F --> G["plot_pick for the top n_best_plots<br/>(and the best per cos_theta if plot_best_per_cos_theta)"]
-```
+![radial1D_DS_search.py flow](docs/flowcharts/fig7_radial1D_search.png)
 
 - The settings follow the 1D model's (§4), with grids in place of single values, and the search settings of §3.3 (`score`, `drift_tol`, `n_nu`, `relevant_frac`, `best_mode`, `n_proc`).
 - No placement and no observability: the 1D strand has no position on the star.
 - `cos_theta_grid` maps how well a tilted strand can match the drift; `best_per_cos_theta.csv` and its figure show the best score at each tilt.
 - Constant-speed picks with `nup` use the same B-range figures as the 3D search (§3.4).
+
+**Outputs** (in basedir/outdir; with several `B_models`, one subfolder each, and outdir gets the combined `relevant_fits.csv` and `best_per_progen-mode.csv`). Column definitions: README, "Output tables (CSV columns)".
+
+| file | made when | content |
+|---|---|---|
+| `relevant_fits.csv`, `irrelevant_fits.csv` | always | tabulated: one row per grid point × progen_mode, ranked by score: B_model, L_B, alpha, open_closed_ratio, T_MK, n0, ppf, harm, cos_theta, score, chi2, B0, B0_lo, B0_hi, vmed, B0_at_edge, B_emit_*, VA_emit_med, nup_nuB_*, and for `nup` vreq_med, B0_crit_shock(_par) |
+| `best_per_progen-mode.csv` | a fit covers the band | tabulated: best fit of each mode |
+| `best_per_cos_theta.csv` | a fit covers the band | tabulated: best fit at each cos_theta (of `best_mode` if set) |
+| `best_score_vs_cos_theta.png` | a fit covers the band | best score versus strand tilt |
+| `best_<NN>_DS.png`, `best_<NN>_key.png` | top `n_best_plots` picks | as in §2 |
+| `best_costheta_<c>_*` (same set) | `plot_best_per_cos_theta` | best pick at each cos_theta |
+| `<pick>_speeds_mach.png` | `relation='nup'`, B model not `user` | speed the burst drift needs vs V_a, V_fast, C_s, and the fast Mach number |
+| `<pick>_profiles.png`, `<pick>_radial.png`, `<pick>_radial_UH.png` | `extra_plots` | profiles along the path; ν_p, ν_B, ν_UH versus height |
+| `<pick>_model.json` | every pick | the pick's fit row and refit summary (no npz in 1D) |
 
 ---
 

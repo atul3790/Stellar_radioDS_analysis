@@ -1,10 +1,10 @@
-"""1D radial dynamic-spectrum search: best corona + radial B(h) + strand tilt for an observed drifting ridge.
+"""1D radial dynamic-spectrum search: best corona + radial B(h) + strand tilt for an observed burst drift.
 
 For every radial field model ('open','dipole','powerlaw','open_closed','multipole','user') and its shape (L_B, alpha,
 K1/K2), corona (T, n0, AR fraction), harmonic and strand tilt cos(theta)
-(dh = ds cos(theta)), the progenitor track is fitted to the observed ridge t = C + A (nu/nu_ref)^beta between
+(dh = ds cos(theta)), the progenitor track is fitted to the observed burst drift t = C + A (nu/nu_ref)^beta between
 (obs_nu_start, obs_t_start) and (obs_nu_end, obs_t_end), scanning B0 for each progenitor mode (constant: best speed).
-Scores: 'drift_beta' (mean drift + power-law index, as stellar_MHD_par_search.py, Nov 8 2026) or 'chi2' (whole ridge).
+Scores: 'drift_beta' (mean drift + power-law index, as stellar_MHD_par_search.py, Nov 8 2026) or 'chi2' (whole burst drift).
 
 Several B_models: each is searched in turn into basedir/outdir/<B_model>/, and outdir gets the combined
 relevant_fits.csv (ranked together) and best_per_progen-mode.csv.
