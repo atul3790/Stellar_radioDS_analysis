@@ -35,7 +35,9 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # diam_grid   : footpoint separation, great-circle arc length [R*] = angle between the footpoints [rad] (AR-sized: <= ~0.5).
 #               Geometry sketch: docs/vca3_geometry.png (README, 'VCA3 geometry').
 # aspect_grid : strand height ('dipole', 'VCA3'): apex height aspect*a above the chord midpoint, a = sin(diam/2)
-#               (classic: a semi-ellipse of half-width a; traced: the target apex of the traced line).
+#               (classic: a semi-ellipse of half-width a, one geometry per value). traced: a cut, not a grid: the
+#               range (lo, hi) of the traced lines' own aspect (None for an open end, e.g. (3, None) = tall loops
+#               only); None = any aspect (the log then shows which aspects each geometry allows); a list = its min..max.
 # B0_grid     : field strengths [G] scanned in every fit (tuple -> log grid).
 # depth_frac  : VCA3 source depth d = min(depth_frac*diam, depth_max) [R*]: d of the VCA3 source, see Aschwanden 2019 [VCA3 only].
 # Ntwist_grid : VCA3 twist in turns N_twist over the loop: b = 2*pi*N_twist/L [1/R*] with L = pi*sin(diam/2) (the
@@ -48,24 +50,28 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 # open_diam_Mm: 'open': footpoint diameter of the tube [Mm].
 # open_q_grid : 'open': expansion indices q (area ~ r^q, B ~ r^-q on the axis; 2 = radial).
 # open_strand : 'open': footpoint offset of the path's field line from the axis [Mm]: + toward the observer, - away,
-#               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements).
+#               0 = axis. Only a number here (a (lat, lon) point cannot follow the scanned placements). Not used
+#               with strand='traced'.
 # ---- Field line selection [expert users only; check algorithm]
-# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
+# strand      : which field line ('dipole', 'VCA3', 'open') is the progenitor's strand:
 #               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
 #                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported and
 #                 cut at max_misalign).
 #               'traced': a real field line of the AR bundle. Each footpoint has a patch of radius patch_frac*L_B
 #                 (L_B = AR field scale = source depth d for VCA3; for the dipole L_B = diam, i.e. a horizontal dipole
-#                 at depth diam whose surface B_r peaks are the footpoints). Lines start in patch 1 at n_strands random
-#                 azimuths phi; for each aspect (target apex radius cos(diam/2) + aspect*sin(diam/2)) the offset rho
-#                 that reaches it is solved; only lines that land inside patch 2 count. Misalignment 0 by construction.
+#                 at depth diam whose surface B_r peaks are the footpoints). Patch 1 is covered by an m x m grid,
+#                 m = ceil(sqrt(max(n_strands, 9))); per cell the centre, then the 4 points halfway to the corners, are
+#                 tried, and the first line that lands inside patch 2 with its aspect in the aspect_grid range is the
+#                 cell's strand; a cell with none is dropped. Aspect is a result. Misalignment 0 by construction.
 #                 VCA3 geometries with diam < n_sep_min*d are skipped (the source patches would merge). A VCA3 line
 #                 that never closes in patch 2 is dropped (VCA3 B_theta ~ 1/cos(theta) diverges near the other
 #                 source's equatorial plane for twisted fields).
+#               'open': 'classic' = open_strand; 'traced' = one footpoint per cell of the same grid over the foot
+#                 circle with y >= 0 (the same for every q; no aspect; y < 0 cells are mirror images: same fit and
+#                 visibility), so off-axis strands, which diverge for q > 2, are fitted too.
 # patch_frac  : 'traced': footpoint patch radius in units of L_B (0.5: B_r >= 0.72 of its peak for VCA3).
 # n_sep_min   : 'traced' VCA3: minimum footpoint separation in units of d (3: the other source adds <= ~12% at a footpoint).
-# n_strands   : 'traced': random azimuths per (diam, depth, N_twist) (a cheap Monte Carlo over the patch).
-# strand_seed : 'traced': random seed of the azimuths (int: reproducible; None: new draws every run).
+# n_strands   : 'traced': grid cells per patch, at least 9, rounded up to a square m x m (at most one strand per cell).
 # strand_dchi2: 'traced': layer 1 keeps the best-scoring strand of each geometry x corona; at each placement layer 2
 #               takes, among the strands within strand_dchi2 of that score, the one with the largest obs_seg_frac.
 # ---- progenitor and emission
@@ -144,7 +150,7 @@ lat_grid=30.0                   # AR centre, HGS [deg]
 lon_grid=90.0
 tilt_grid=10.0                  # baseline axis, -90..90 [deg]; placement affects visibility only
 diam_grid=[0.1,0.2,0.3,0.4,0.5]  # footpoint separation, arc length in R*
-aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation
+aspect_grid=[0.5,1.0,1.5,2.0,3.0,4.0,5.0,6.0,8.0,10.0]  # loop height / half separation (classic: grid; traced: range lo..hi, or (lo, None), None)
 B0_grid=(30.0,5000.0,100)       # [G], fitted; tuple -> log grid
 depth_frac=[0.25,0.5]           # VCA3 source depth / diam
 depth_max=0.9                   # VCA3 depth cap [R*]
@@ -165,11 +171,10 @@ open_q_grid=[2.0,2.5,3.0,3.5,4.0]  # 'open': area ~ r^q, B ~ r^-q on the axis
 open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis)
 
 ########### Field line selection [expert users only; check algorithm in GitHub] ###########
-strand='classic'                # 'classic' (dipole line / VCA3 semi-ellipse) or 'traced' (patch-sampled field lines)
+strand='classic'                # 'classic' (dipole line / VCA3 semi-ellipse / open_strand) or 'traced' (patch-sampled field lines)
 patch_frac=0.5                  # traced: patch radius / L_B
 n_sep_min=3.0                   # traced VCA3: min diam / depth
-n_strands=5                     # traced: random azimuths per geometry
-strand_seed=0                   # traced: random seed (None: new draws)
+n_strands=9                     # traced: grid cells per patch (>= 9, rounded up to a square)
 strand_dchi2=0.1                # traced: score window for the layer-2 strand choice
 
 ########### progenitor and emission ###########

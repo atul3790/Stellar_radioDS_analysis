@@ -50,7 +50,7 @@ def run_model(P):
 	tr=path_track(pa['s'],nu,v,ns,ne_,t0,P['nu_ref'],extra=dict(h=pa['h'],ne=ne,B=pa['Bmag'],T=Tp,idx=pa['idx']))
 	if tr is None:raise RuntimeError('The emitted frequency along the path never spans %s-%s MHz (path: %.0f-%.0f MHz). Change n0, T, B0, the loop or the band.'%(ns,ne_,nu.min(),nu.max()))
 	if P['field_model']=='open':
-		geo=f"open tube at lat {P['lat_deg']:g}, lon {P['lon_deg']:g}: foot diam {P['open_diam_Mm']:g} Mm, A $\\propto$ r$^{{{P['open_q']:g}}}$, strand {loop['open_offset_Mm']:.3g} Mm from the axis, to r={P['trace_rmax']:g} R$_\\star$, $B_0$={P['B0']:g} G"
+		geo=f"open tube at lat {P['lat_deg']:g}, lon {P['lon_deg']:g}: foot diam {P['open_diam_Mm']:g} Mm, A $\\propto$ r$^{{{P['open_q']:g}}}$, strand {loop['open_offset_Mm']:.3g} Mm from the axis"+(f" at $\\phi$={P['strand_phi_deg']:g}$^\\circ$" if P['strand']=='traced' else '')+f", to r={P['trace_rmax']:g} R$_\\star$, $B_0$={P['B0']:g} G"
 	elif P['field_model']=='user':
 		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {P['lat_deg']:g}, lon {P['lon_deg']:g} ("+(f"closed: sep {loop['diam']:.3g} R$_\\star$, aspect {loop['aspect']:.3g}" if loop['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+f"), $B_0$={P['B0']:g} G at the footpoint"
 	else:

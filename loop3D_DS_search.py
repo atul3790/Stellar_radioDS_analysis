@@ -1,7 +1,7 @@
 """3D loop dynamic-spectrum search: best loop + corona + B0 for an observed burst drift.
 
-For every loop geometry (footpoint separation; aspect; VCA3 depth and twist N_twist; strand 'classic' or patch-sampled 'traced') on a 'dipole' or 'VCA3' field, every
-footpoint of a 'user' field, or every expansion index q of an 'open' flux tube (core/loop3d.py) and every corona (T, n0, AR fraction, harmonic) the emitting path along the strand is fitted to the
+For every loop geometry (footpoint separation; aspect for 'classic'; VCA3 depth and twist N_twist; strand 'classic' or patch-sampled 'traced') on a 'dipole' or 'VCA3' field, every
+footpoint of a 'user' field, or every expansion index q of an 'open' flux tube (strand open_strand, or 'traced': one footpoint per cell of the foot-circle grid) (core/loop3d.py) and every corona (T, n0, AR fraction, harmonic) the emitting path along the strand is fitted to the
 observed burst drift t = C + A (nu/nu_ref)^beta between (obs_nu_start, obs_t_start) and (obs_nu_end, obs_t_end), scanning
 B0 for each progenitor mode (constant speed: best speed). Two layers:
   1 emission: the fit, which does not depend on the AR placement (spherically symmetric corona; for 'user' the traced
@@ -11,8 +11,10 @@ B0 for each progenitor mode (constant speed: best speed). Two layers:
     half-width beam_deg along / perpendicular to the motion); seen = obs_seg_frac >= min_obs_seg_frac:
     relevant_obs[_<pattern>].csv / irrelevant_obs[_<pattern>].csv. beam_direction='both' runs 'par' and 'perp' as two
     separate studies in outdir/par/ and outdir/perp/ (same layer 1).
-strand='traced' (dipole, VCA3): n_strands field lines from random azimuths in the footpoint-1 patch (radius
-patch_frac*L_B) reach each target aspect and close in the footpoint-2 patch; layer 1 keeps the best-scoring strand,
+strand='traced': the footpoint patch (dipole, VCA3: radius patch_frac*L_B around footpoint 1; open: the foot circle) is
+covered by an m x m grid, m = ceil(sqrt(max(n_strands, 9))); per cell the centre, then the 4 points halfway to the corners,
+are tried and the first line that closes inside the footpoint-2 patch with an aspect in the range aspect_grid = (lo, hi)
+(None: any) is the cell's strand (patch_grid; open: every cell). Aspect is a result; layer 1 keeps the best-scoring strand,
 layer 2 picks at each placement the most visible strand within strand_dchi2 of it (strand_phi_deg, strand_rho).
 The plotted picks are the best-ranked fits (of best_mode if set; B0 not at the grid edge) that are seen at one placement
 at least and, for VCA3 'classic', have a median strand-field misalignment <= max_misalign; their figures use the placement with the
@@ -28,7 +30,7 @@ best_per_progen-mode.csv (best seen fit per mode with its best placement), shock
 and for the best model(s) (best score of any mode, or of best_mode if set): <pick>_DS.png, likely<...>_emiss-reg_3D.png and _emiss-reg_2Dproj.png, _speeds_mach.png ('nup'), _profiles.png, _radial.png, _radial_UH.png,
 _Bfield.png (field_lines > 0), _model.json and _arrays.npz. The plotted track is recomputed on the full-resolution path.
 Settings: a parameter file (param_file below); defaults and guide in inputs/loop3D_DS_search_inputs.py.
-Requires numpy, scipy, pandas, matplotlib. Importable: run_search(P) -> (fits, obs), write_obs(obs,L,P,b), summarize(fits,L,T,P), plot_pick(P,row,tag,mode).
+Requires numpy, scipy, pandas, matplotlib. Importable: run_search(P) -> (fits, obs), aspect_range(spec), write_obs(obs,L,P,b), summarize(fits,L,T,P), plot_pick(P,row,tag,mode).
 """
 import sys,os,json,itertools,time
 import multiprocessing as mp
@@ -40,7 +42,7 @@ import pandas as pd
 from load_params import load_params
 from stellar_atmos import ne_profile,emitted_frequency,mode_speed,temperature,T_setup,T_label
 from drift_track import grid,obs_from_settings,fit_path_grid,path_track,split_fits,mode_columns,wide_names
-from loop3d import build_loop,loop_path,observability,beam_patterns,plot_loop3d,plot_field_structure,strand_family,vca3_b
+from loop3d import build_loop,loop_path,observability,beam_patterns,plot_loop3d,plot_field_structure,grid_cells,patch_grid,vca3_b
 from ds_plots import plot_track_DS,plot_key,plot_speeds_mach,plot_path_profiles,plot_radial_diagnostics
 import matplotlib.pyplot as plt
 
@@ -61,20 +63,27 @@ def _ctx(P):
 
 def _geoms(P):
 	"""Loop geometries: dicts diam, aspect, depth, twist (N_twist), q (depth/twist None for 'dipole'; one empty geometry for
-	'user', whose loop is traced from the field; one per open_q for 'open'). strand='traced': dipole depth = diam."""
+	'user', whose loop is traced from the field; one per open_q for 'open'). strand='traced': no aspect (a result of the
+	traced strand, NaN here), dipole depth = diam."""
 	if P['field_model']=='user':return [dict(diam=np.nan,aspect=np.nan,depth=None,twist=None)]
 	if P['field_model']=='open':return [dict(diam=np.nan,aspect=np.nan,depth=None,twist=None,q=float(q)) for q in grid(P['open_q_grid'])]
 	G=[]
-	for d,a in itertools.product(grid(P['diam_grid']),grid(P['aspect_grid'])):
+	for d,a in itertools.product(grid(P['diam_grid']),[np.nan] if P['strand']=='traced' else grid(P['aspect_grid'])):
 		if P['field_model']=='dipole':G.append(dict(diam=float(d),aspect=float(a),depth=float(d) if P['strand']=='traced' else None,twist=None))
 		else:G+=[dict(diam=float(d),aspect=float(a),depth=min(float(f)*d,P['depth_max']),twist=None if t is None else float(t)) for f in grid(P['depth_frac']) for t in grid(P['Ntwist_grid'])]
 	return G
 
+def aspect_range(spec):
+	"""Aspect cut of traced strands from aspect_grid: None -> any; (lo, hi) with None for an open end; else min..max."""
+	if spec is None:return (-np.inf,np.inf)
+	a=list(spec) if isinstance(spec,(list,tuple)) else [spec]
+	if len(a)==2 and None in a:return (-np.inf if a[0] is None else float(a[0]),np.inf if a[1] is None else float(a[1]))
+	v=grid(spec).astype(float);return (float(v.min()),float(v.max()))
+
 def _family_job(key):
-	"""strand_family for one (diam, depth, N_twist) of the traced strands: n_strands random azimuths (strand_seed)."""
-	P=_W[0];i,(d,D,t)=key;rng=np.random.default_rng(None if P['strand_seed'] is None else [int(P['strand_seed']),i])
-	b=vca3_b(t,d,D) if P['field_model']=='VCA3' else 0.0
-	return strand_family(P['field_model'],d,D,b,tuple(grid(P['aspect_grid'])),rng.uniform(0,360,int(P['n_strands'])),P['patch_frac'],P['trace_ds'],P['trace_rmax'])
+	"""patch_grid strands of one traced geometry (diam, depth, N_twist): [(phi_deg, rho, aspect), ...]."""
+	P=_W[0];d,D,t=key;b=vca3_b(t,d,D) if P['field_model']=='VCA3' else 0.0
+	return patch_grid(P['field_model'],d,D,b,P['n_strands'],aspect_range(P['aspect_grid']),P['patch_frac'],P['trace_ds'],P['trace_rmax'])
 
 def _open_kw(P,q):
 	"""build_loop keywords of the open tube (strand: offset from the axis in Mm only, as it must fit every placement)."""
@@ -85,13 +94,16 @@ def _loop_kw(P,g):
 	return dict(near_leg=P['direction'],view=(P['view_lat_deg'],P['view_lon_deg']),Bfuncs=(P['Br'],P['Bth'],P['Bph']),trace_ds=P['trace_ds'],trace_rmax=P['trace_rmax'],
 		strand=P['strand'],patch_frac=P['patch_frac'],n_sep_min=P['n_sep_min'],**_open_kw(P,g.get('q')))
 
+def _seeded(P):
+	return P['strand']=='traced' and P['field_model'] in('dipole','VCA3','open')
+
 def _latlon(x):
 	x=np.asarray(x,float);return float(np.degrees(np.arcsin(x[2]/np.linalg.norm(x)))),float(np.degrees(np.arctan2(x[1],x[0])))
 
 OBS_KEYS=['obs_seg_frac','los_med_deg','beam_angle_med_deg','strand_phi_deg','strand_rho','strand_score','foot1_lat','foot1_lon','foot2_lat','foot2_lon']
 
 def _fit_job(job):
-	"""Layer 1 and 2 for one loop geometry. Each strand (strand='traced': the seeds of this aspect; else the one strand) is
+	"""Layer 1 and 2 for one loop geometry. Each strand (strand='traced': the patch-grid seeds; else the one strand) is
 	fitted for every corona; layer 1 keeps the best-scoring strand (best mode), layer 2 picks at each placement and beam
 	pattern, among the strands within strand_dchi2 of it, the one with the largest obs_seg_frac. Settings from _W."""
 	P,C,atms,B0s,Tf,pats=_W;g,places=job;F=[];O=[];kw=_loop_kw(P,g);ST=[]
@@ -104,7 +116,7 @@ def _fit_job(job):
 	def base(Ls):
 		L0=Ls[0];r=dict(field_model=P['field_model'],strand=L0['strand'],diam=L0['diam'],aspect=L0['aspect'],depth=L0['depth'],b=L0['b'],closed=L0['closed'],open_q=L0['open_q'],
 			N_twist='' if P['field_model']!='VCA3' else ('default' if g['twist'] is None else g['twist']),Ntwist_strand=L0['Ntwist_strand'],apex_h=float(L0['h'].max()),misalign_med=float(np.median(L0['misalign'])))
-		if P['strand']=='traced' and P['field_model'] in('dipole','VCA3'):r.update(strand_phi_deg=L0['strand_phi_deg'],strand_rho=L0['strand_rho'])
+		if _seeded(P):r.update(strand_phi_deg=L0['strand_phi_deg'],strand_rho=L0['strand_rho'])
 		if P['field_model']=='user':r.update(lat=places[0][0],lon=places[0][1],tilt=places[0][2])  # the traced line depends on the placement
 		return r
 	for T,n0,ppf,harm in atms:
@@ -135,7 +147,7 @@ def _fit_job(job):
 def run_search(P):
 	"""Full grid search, one loop geometry per job on n_proc processes. Returns (fits, obs): layer 1, one row per fit
 	(fit_id = row index), and layer 2, one row per band-covering fit x placement (fit_id, obs_seg_frac[_<pattern>], ...).
-	strand='traced' (dipole, VCA3): the patch strands of every (diam, depth, N_twist) are found first (strand_family)."""
+	strand='traced' (dipole, VCA3): the patch strands of every (diam, depth, N_twist) are found first (patch_grid)."""
 	global _W
 	pats=beam_patterns(P['beam_direction'],P['beam_deg'])
 	C=_ctx(P);B0s=grid(P['B0_grid'],log=True);n0s=grid(P['n0_grid'],log=True)
@@ -148,14 +160,20 @@ def run_search(P):
 	G=_geoms(P);_W=(P,C,atms,B0s,Tf,pats);t0=time.time()
 	pool=None if P['n_proc']==1 else mp.get_context('fork').Pool(P['n_proc'])
 	if P['strand']=='traced' and P['field_model'] in('dipole','VCA3'):
-		keys=sorted({(g['diam'],g['depth'],g['twist']) for g in G},key=str);kk=list(enumerate(keys))
+		key=lambda g:(g['diam'],g['depth'],g['twist']);kk=[key(g) for g in G]
 		if P['field_model']=='VCA3':
-			bad=[k for k in keys if k[0]<P['n_sep_min']*k[1]];kk=[x for x in kk if x[1] not in bad]
-			if bad:print('n_sep_min: %d of %d (diam, depth) geometries skipped (diam < %g x depth: the source patches merge)'%(len(bad),len(keys),P['n_sep_min']))
-		fam=dict(zip([x[1] for x in kk],map(_family_job,kk) if pool is None else pool.map(_family_job,kk)))
-		for g in G:g['seeds']=[q[:2] for q in fam.get((g['diam'],g['depth'],g['twist']),{}).get(g['aspect'],[])]
-		n0=len(G);G=[g for g in G if g['seeds']]
-		print('traced strands: %d random azimuths per (diam, depth, N_twist); %d of %d geometries have a strand of the target aspect, %.0f s'%(P['n_strands'],len(G),n0,time.time()-t0))
+			bad=[k for k in kk if k[0]<P['n_sep_min']*k[1]];kk=[k for k in kk if k not in bad]
+			if bad:print('n_sep_min: %d of %d (diam, depth, N_twist) geometries skipped (diam < %g x depth: the source patches merge)'%(len(bad),len(G),P['n_sep_min']))
+		fam=dict(zip(kk,map(_family_job,kk) if pool is None else pool.map(_family_job,kk)));lo,hi=aspect_range(P['aspect_grid'])
+		print('traced strands: %d grid cells per patch, aspect range %g..%g, %.0f s'%(len(grid_cells(P['n_strands'])),lo,hi,time.time()-t0))
+		for k in kk:
+			f=fam[k];print('  diam %g depth %.3g N_twist %s: %d strands'%(k[0],k[1],k[2],len(f))+(', aspect %.2f-%.2f'%(min(x[2] for x in f),max(x[2] for x in f)) if f else ''))
+		for g in G:g['seeds']=[x[:2] for x in fam.get(key(g),[])]
+		n0=len(G);G=[g for g in G if g['seeds']];print('  %d of %d geometries have a strand'%(len(G),n0))
+	if P['strand']=='traced' and P['field_model']=='open':  # the same footpoints for every q; cells with y < 0 mirror those with y > 0
+		sd=[c[0] for c in grid_cells(P['n_strands']) if c[0][0]<=180]
+		for g in G:g['seeds']=sd
+		print('traced open strands: %d footpoints, one per grid cell of the foot circle with y >= 0 (the y < 0 cells mirror them across the plane of the axis and the line of sight; phi from the observer direction, rho / foot radius): %s'%(len(sd),', '.join('(%.0f, %.2f)'%x for x in sd)))
 	jobs=[(g,places) for g in G] if P['field_model']!='user' else [(G[0],[p]) for p in places]
 	if P['field_model']!='user' and len(places)>1:print('NOTE: lat/lon/tilt do not change the fit, only what reaches the observer (occultation%s); a rigid turn about the line of sight is degenerate (on the limb meridian: lat alone).'%(', beaming' if pats else ''))
 	F=[];O=[]
@@ -186,7 +204,7 @@ def plot_pick(P,row,tag,mode):
 	B-dependent curves are drawn over the explored B0 range. Returns the summary dict."""
 	C=_ctx(P);B0s=grid(P['B0_grid'],log=True);rng=mode=='constant' and P['relation']=='nup'
 	tw=None if row['N_twist'] in ('default','',None) or (isinstance(row['N_twist'],float) and np.isnan(row['N_twist'])) else float(row['N_twist'])
-	sd=(row['strand_phi_deg'],row['strand_rho']) if P['strand']=='traced' and P['field_model'] in('dipole','VCA3') else None
+	sd=(row['strand_phi_deg'],row['strand_rho']) if _seeded(P) else None
 	g=dict(q=row.get('open_q'))
 	L=build_loop(P['field_model'],row['lat'],row['lon'],row['tilt'],row['diam'],row['aspect'],1.0,None if P['field_model']=='dipole' and P['strand']!='traced' else row['depth'],tw,P['n_loop'],strand_seed=sd,**_loop_kw(P,g))
 	pa=loop_path(L,P['direction'],C['Rmm']);T=row['T_MK'];Tf=T_setup(P);Tp=temperature(pa['h'],T if Tf is None else None,Tf)
@@ -198,7 +216,7 @@ def plot_pick(P,row,tag,mode):
 	tr=path_track(pa['s'],nu,v,C['obs']['nu_start'],C['obs']['nu_end'],C['obs']['t_start'],P['nu_ref'],extra=dict(h=pa['h'],ne=ne,B=pa['Bmag'],T=Tp,idx=pa['idx']))
 	ii=np.clip(np.rint(tr['idx']).astype(int),0,len(L['h'])-1);tr['seen']=observability(L['xyz'][ii],L['tangent'][ii],P['view_lat_deg'],P['view_lon_deg'])['unocculted']
 	if P['field_model']=='open':
-		geo=f"open tube at lat {row['lat']:g}, lon {row['lon']:g}: foot diam {P['open_diam_Mm']:g} Mm, A $\\propto$ r$^{{{row['open_q']:g}}}$, strand {L['open_offset_Mm']:.3g} Mm from the axis, to r={P['trace_rmax']:g} R$_\\star$"
+		geo=f"open tube at lat {row['lat']:g}, lon {row['lon']:g}: foot diam {P['open_diam_Mm']:g} Mm, A $\\propto$ r$^{{{row['open_q']:g}}}$, strand {L['open_offset_Mm']:.3g} Mm from the axis"+(f" at $\\phi$={sd[0]:.0f}$^\\circ$" if sd else '')+f", to r={P['trace_rmax']:g} R$_\\star$"
 	elif P['field_model']=='user':
 		geo=f"user B(r,$\\theta$,$\\phi$) field line from lat {row['lat']:g}, lon {row['lon']:g} ("+(f"closed: sep {L['diam']:.3g} R$_\\star$, aspect {L['aspect']:.3g}" if L['closed'] else f"open to r={P['trace_rmax']:g} R$_\\star$")+")"
 	else:

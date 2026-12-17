@@ -2,6 +2,12 @@
 
 Living project: the newest changes are at the top. Dates are YYYY-MM-DD.
 
+## 2026-12-17: open-tube strand sampling
+- `field_model='open'` with `strand='traced'`: footpoints sampled in the foot circle (below), the same for every q; layer 1 keeps the best-scoring strand, layer 2 the most visible within `strand_dchi2`. Tables give `strand_phi_deg` (from the observer direction) and `strand_rho` (foot radius units); the model script redraws a strand from them. Off-axis strands diverge for q > 2, so q is no longer fitted on the axis alone.
+- Traced strands (dipole, VCA3, open) come from a patch grid, not from random azimuths: m × m cells over the footpoint patch, m = ceil(√max(`n_strands`, 9)); per cell the centre, then the 4 points halfway to the corners, and the first line that closes inside patch 2 with its aspect in range is kept (else the cell is dropped). For traced strands `aspect_grid` is now a cut on the line's own aspect ((lo, hi), open ends as None, None = any), not a target grid, so geometries are (diam, depth, N_twist) and the fits are faster. Aspect of traced lines from their own footpoints. `strand_seed` removed (nothing random); `strand_family` → `patch_grid`, `grid_cells`, `loop_aspect`. Default `n_strands` 5 → 9. Traced dipole and VCA3 results change; the log lists strands and aspect range per geometry.
+- Open tube: only grid cells with y ≥ 0 are traced (6 of 9 for 3 × 3); the y < 0 cells mirror them across the plane of the axis and the line of sight, which leaves ν_p, ν_B, occultation and beam angle unchanged. New figure `docs/flowcharts/fig8_open_tube_strands.png` (ALGORITHM §3.2).
+- `open_tube(phi_deg=...)` turns an offset strand about the axis. Open runs now report `strand` = `classic` (was empty); `classic` results are unchanged.
+
 ## 2026-12-17: docs after v1.0 (no change to results)
 - ALGORITHM.md: flowcharts as PNGs in `docs/flowcharts/` (titled; physics in math mode, settings and table columns as typed, tabulated columns marked "tabulated:"); an Outputs table per code (files, figures, when each is made); ρ, C_s, the `drift_beta` constant-speed fit and B0_crit = 0 stated.
 - "ridge" → "burst drift" in docs, templates, comments and the `_DS` plot title; the setting `ridge_fwhm_s` keeps its name.

@@ -54,14 +54,14 @@ What each geometry setting does:
 | `lat_deg`, `lon_deg` | AR centre (HGS). With a spherically symmetric corona they change only occultation and beaming, not the track. |
 | `tilt_deg` | baseline axis (−90…90°); the code flips it by 180° if needed so the progenitor runs on the near leg (`tilt_baseline_deg` in the JSON). |
 | `diam` | footpoint separation, arc in R★ (= angle in rad). |
-| `aspect` | strand height / half separation: the shape of the classic strand. Not used by `traced`, `open` or `user`, which report their own. |
-| `strand` | `classic` or `traced` (dipole, VCA3); see §3.2 for the patch geometry. |
-| `strand_phi_deg`, `strand_rho` | `traced`: the seed in patch 1. Copy them from a search's `best_per_progen-mode.csv` to redraw a searched strand. |
+| `aspect` | strand height / half separation: the shape of the classic strand. Not used by `traced`, `open` or `user`; traced and user lines report their own (from their own footpoints). |
+| `strand` | `classic` or `traced` (dipole, VCA3, open); see §3.2 for the patch geometry. |
+| `strand_phi_deg`, `strand_rho` | `traced`: the seed in patch 1 (open: in the foot circle; `open_strand` is then not used). Copy them from a search's `best_per_progen-mode.csv` to redraw a searched strand. |
 | `patch_frac`, `n_sep_min` | `traced`: patch radius / L_B, and the minimum VCA3 diam / depth (else stop). |
 | `B0` | field scale (meaning per model in README, "What B0 means"). |
 | `vca_depth`, `vca_twist` | VCA3 source depth d [R★] (None → diam/2) and twist in turns N_twist (None → b = 0.1/d, 0 → potential). |
 | `n_loop`, `trace_ds`, `trace_rmax` | points along the strand; tracing step and outer radius. |
-| `open_diam_Mm`, `open_q`, `open_strand` | open tube: foot diameter, expansion index, strand offset or footpoint. |
+| `open_diam_Mm`, `open_q`, `open_strand` | open tube: foot diameter, expansion index, strand offset or footpoint (`classic`). |
 | `direction` | `down` (apex → foot, positive drift) or `up`. |
 | `nu_start`, `nu_end`, `t_start` | the frequency range and start time of the model track. |
 | `show_obs` and the `obs_*` settings | draw the observed burst drift for comparison (no fit). |
@@ -92,19 +92,27 @@ The 3D search fits every geometry × corona × B0 for every mode in two layers, 
 
 Why two layers: for `dipole`, `VCA3` and `open` the corona is spherically symmetric and the field is placed relative to the footpoints, so B(s), n_e(s) and the fit are the same at every (lat, lon, tilt). The fit is done once per geometry × corona (layer 1), and the placements only decide what reaches the observer (layer 2). A `user` field is fixed on the star, so its traced line changes with (lat, lon): there every placement is its own fit and carries lat, lon, tilt in layer 1.
 
-### 3.2 Traced strands (`strand='traced'`, dipole and VCA3)
+### 3.2 Traced strands (`strand='traced'`: dipole, VCA3, open)
 
 An active region is a bundle, not one line. Each footpoint gets a circular patch on the surface; the strands are field lines that start in patch 1 and end in patch 2.
 
-![Traced strands: strand_family](docs/flowcharts/fig5_traced_strands.png)
+![Traced strands](docs/flowcharts/fig5_traced_strands.png)
 
 - **`patch_frac`** sets how far from the patch centre a strand may start. For VCA3, B_r falls as (1 + (ρ/d)²)^−3/2, so 0.5 keeps B_r ≥ 0.72 of the peak (0.77 → 0.5; 1.0 → 0.35).
 - **`n_sep_min`** keeps the polarities apart: the other source adds 22–25 % of |B| at a footpoint for diam/d = 2, 11–12 % for 3 and 6–7 % for 4. It also stops sources being buried deeper than an AR allows.
-- **`aspect_grid`** gives target heights (apex radius cos(diam/2) + aspect·sin(diam/2)); a target that no offset reaches for a given φ is skipped, and a geometry with no seed for an aspect is dropped (counted in the log).
-- **`n_strands`** and **`strand_seed`**: a cheap Monte Carlo over the patch azimuth; an integer seed makes runs reproducible, `None` draws anew.
+- **`n_strands`** sets the patch grid (`patch_grid`, `grid_cells`): m × m cells over the bounding square of patch 1, m = ceil(√max(`n_strands`, 9)), default 3 × 3; cells outside the patch are left out. x is the baseline direction away from footpoint 2 (φ = 0), y 90° counter-clockwise seen from above. Nothing is random.
+- **Tries per cell:** the centre, then the 4 points halfway from the centre to the corners (those inside the patch), all cells traced together per round. The first line that closes inside patch 2 with its aspect in the range is the cell's strand; a cell with none is dropped. At most one strand per cell, so similar lines are not oversampled.
+- **`aspect_grid`** is a cut, not a grid, for traced strands: the range (lo, hi) of the line's own aspect, (r_apex − cos(s/2)) / sin(s/2) with s the separation of its own footpoints (`loop_aspect`). `None` = any (the log lists each geometry's aspect range: the heights the field allows); `(3, None)` = tall loops only; a list = its min..max. Aspect is therefore a result of the field, not a target, and geometries are (diam, depth, N_twist) only. A geometry without strands is dropped (logged).
 - **Layer 1** fits every strand of the geometry for each corona and keeps the one with the best score (best over modes). Its seed is in `strand_phi_deg`, `strand_rho`.
 - **Layer 2**, **`strand_dchi2`**: at each placement and beam pattern, among the strands whose score is within `strand_dchi2` of that best, it takes the one with the largest obs_seg_frac. Score ties within the window are thus settled by what the observer can see. The chosen strand, its score and its footpoints are written per placement.
 - The canonical-frame trick is exact because a rigid rotation maps the field and the strand together and the corona is spherically symmetric.
+
+**Open tube (`strand='traced'`, `field_model='open'`).** The foot circle (`open_diam_Mm`) is the patch, gridded the same way with x toward the observer. A footpoint is (φ, ρ): azimuth from the observer direction, offset per foot radius. The same footpoints serve every q; no aspect cut, and `open_strand` is not used.
+
+![Open-tube strands, mirror pairs and the beam](docs/flowcharts/fig8_open_tube_strands.png)
+
+- **Mirror pairs.** The tube is symmetric about the plane of its axis and the line of sight, so the lines at φ and −φ give the same ν_p, ν_B, occultation and beam angle (the beam follows the motion, which is along B). Only cells with y ≥ 0 are traced: 6 of 9.
+- **φ = 0° vs 180°** are not a pair: for q > 2 one bends toward the observer and the other away, so both are fitted.
 
 ### 3.3 What each search setting does
 
@@ -115,11 +123,11 @@ An active region is a bundle, not one line. Each footpoint gets a circular patch
 | corona | `T_profile`, `T_grid`, `n0_grid`, `ppf_grid` | the coronae scanned in layer 1 (a user T(h) replaces `T_grid`) |
 | field | `field_model`, `B0_grid` | model(s) and B0 scan |
 | placement | `lat_grid`, `lon_grid`, `tilt_grid` | layer-2 placements (layer 1 for `user`) |
-| geometry | `diam_grid`, `aspect_grid`, `depth_frac`, `depth_max`, `Ntwist_grid` | loop geometries (`depth = min(depth_frac × diam, depth_max)`; N_twist in turns, b = 2N/sin(diam/2)) |
-| strands | `strand`, `patch_frac`, `n_sep_min`, `n_strands`, `strand_seed`, `strand_dchi2` | §3.2 |
+| geometry | `diam_grid`, `aspect_grid`, `depth_frac`, `depth_max`, `Ntwist_grid` | loop geometries (`depth = min(depth_frac × diam, depth_max)`; N_twist in turns, b = 2N/sin(diam/2)); for `traced`, `aspect_grid` is the aspect cut (§3.2) |
+| strands | `strand`, `patch_frac`, `n_sep_min`, `n_strands`, `strand_dchi2` | §3.2 |
 | VCA3 classic | `max_misalign` | maximum median strand-to-field angle of an acceptable pick (realistic departures from VCA3) |
 | tracing | `n_loop`, `trace_ds`, `trace_rmax` | strand resolution, tracing step and outer radius |
-| open tube | `open_diam_Mm`, `open_q_grid`, `open_strand` | foot diameter, expansion indices, strand offset [Mm] |
+| open tube | `open_diam_Mm`, `open_q_grid`, `open_strand` | foot diameter, expansion indices, strand offset [Mm] (`classic`; `traced` samples the foot circle, §3.2) |
 | progenitor | `modes`, `rho_ratio`, `B_ratio`, `eta`, `direction` | modes fitted; kink/sausage medium; path direction |
 | emission | `relation`, `harmonics` | one relation per run; harmonics scanned |
 | burst drift | `obs_*`, `beta_obs`, `beta_err`, `nu_ref`, `sigma_floor_s`, `n_nu` | observed burst drift, timing uncertainty, number of band frequencies |
@@ -211,7 +219,8 @@ Folders: basedir/outdir, then `<field_model>/` when `field_model` lists several 
 | `strand` | `'classic'` | reproduces the earlier runs (run 2) exactly |
 | `patch_frac` | 0.5 | patch where B_r ≥ 0.72 of its peak (VCA3) |
 | `n_sep_min` | 3 | other-source contamination at a footpoint ≤ ~12 % (5–7 % radial) |
-| `n_strands`, `strand_seed` | 5, 0 | cheap Monte Carlo over the patch, reproducible |
+| `n_strands` | 9 | a 3 × 3 patch grid, its centre cell on the patch centre (the open axis); deterministic |
+| `aspect_grid` (traced) | the template list → 0.5–10 | a wide cut; set `None` to see what each field allows, `(lo, None)` for tall loops |
 | `strand_dchi2` | 0.1 | strands this close in score are indistinguishable by the data; visibility decides |
 | N_twist length L | π sin(diam/2) | the semicircle over the footpoints, so b = 2 N_twist / sin(diam/2) needs no iteration; `Ntwist_strand` gives the turns along the actual strand |
 | dipole `traced` depth | L_B = diam | its surface B_r peaks are then about diam apart, at the footpoints |

@@ -61,15 +61,17 @@ python loop3D_DS_model.py my_settings.py. Settings left out of a copy keep the v
 #                          bends toward the observer), - away from it, 0 = the axis; or
 #               (lat, lon) = its footpoint [deg], which must lie inside the footpoint circle; the line is traced outward.
 # ---- Field line selection [expert users only; check algorithm]
-# strand      : which field line ('dipole', 'VCA3') is the progenitor's strand:
+# strand      : which field line ('dipole', 'VCA3', 'open') is the progenitor's strand:
 #               'classic' (default): dipole -> the field line through both footpoints, its depth solved from aspect;
 #                 VCA3 -> the drawn semi-ellipse of the given aspect, filled with the VCA3 |B| (misalignment reported).
 #               'traced': a real field line of the AR bundle, started at the seed (strand_phi_deg, strand_rho) in the
 #                 footpoint-1 patch (radius patch_frac*L_B; L_B = source depth d for VCA3, diam for the dipole, whose
 #                 horizontal dipole then sits at depth diam); aspect is not used (the line's own aspect is reported).
 #                 Take the seed from a search's best_per_progen-mode.csv. VCA3 needs diam >= n_sep_min*d.
-#   strand_phi_deg: 'traced': seed azimuth [deg] from the baseline direction away from footpoint 2 (90: north for tilt 0).
-#   strand_rho  : 'traced': seed offset from the patch centre in units of L_B (0..patch_frac).
+#               'open': 'classic' = open_strand; 'traced' = the footpoint (strand_phi_deg, strand_rho) in the foot circle.
+#   strand_phi_deg: 'traced': seed azimuth [deg] from the baseline direction away from footpoint 2 (90: north for tilt 0);
+#                 open: from the observer direction, counter-clockwise seen from above.
+#   strand_rho  : 'traced': seed offset from the patch centre in units of L_B (0..patch_frac); open: / foot radius (0..1).
 #   patch_frac, n_sep_min : 'traced': patch radius / L_B; VCA3 minimum diam / depth.
 # ---- progenitor
 # mode        : 'constant', 'alfven', 'fast', 'fast_par', 'tube', 'kink' or 'sausage'.
@@ -157,7 +159,7 @@ open_q=2.0                      # 'open': area ~ r^q, B ~ r^-q on the axis (2 = 
 open_strand=0.0                 # 'open': footpoint offset from the axis [Mm] (+ toward observer; 0 = axis), or (lat, lon) [deg]
 
 ########### Field line selection [expert users only; check algorithm] ###########
-strand='classic'                # 'classic' or 'traced' (dipole, VCA3)
+strand='classic'                # 'classic' or 'traced' (dipole, VCA3, open)
 strand_phi_deg=0.0              # traced: seed azimuth [deg]
 strand_rho=0.0                  # traced: seed offset / L_B
 patch_frac=0.5                  # traced: patch radius / L_B
