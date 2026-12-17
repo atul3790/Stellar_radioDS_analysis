@@ -19,11 +19,11 @@ All four codes follow one chain: path → plasma → emitted frequency → proge
 
 ![Model chain shared by all four codes](docs/flowcharts/fig1_shared_chain.png)
 
-**Corona** (`core/stellar_atmos.py`). Two hydrostatic components with total base density `n0` and plane-parallel (AR) fraction `ppf`; the star is set by `Mstar`, `Rstar`, `mu`. `T_profile='isothermal'` uses one T per run (`T_MK`, or each value of `T_grid`); `'user'` integrates hydrostatic equilibrium for your `T_user(h)`, and the sound speed uses the local T.
+**Corona** (`core/stellar_atmos.py`). Two hydrostatic components with total base density `n0` and plane-parallel (AR) fraction `ppf`; the star is set by `Mstar`, `Rstar`, `mu` (mean mass per particle) and `mu_e` (mean mass per electron). `T_profile='isothermal'` uses one T per run (`T_MK`, or each value of `T_grid`); `'user'` integrates hydrostatic equilibrium for your `T_user(h)`, and the sound speed uses the local T.
 
 **Emission** (`relation`, `harmonic`/`harmonics`). The emitted frequency is harmonic × ν_p, ν_B or ν_UH. One relation per run: V1 fixes the emission process and fits the rest self-consistently. With `nup` the emitted frequency depends on n_e only, so the band fixes where on the path the source emits, whatever B is. With `nuB`/`nuUH` the emitting segment moves with B0.
 
-**Progenitor speed** (`mode`/`modes`, `rho_ratio`, `B_ratio`, `eta`). `alfven` V_A = B/√(μ0 ρ); `fast` √(V_A² + C_s²); `fast_par` max(V_A, C_s); `tube`, `kink` and `sausage` from the external-medium ratios; `constant` a fixed speed (`const_speed` in the model codes, fitted in the searches).
+**Progenitor speed** (`mode`/`modes`, `rho_ratio`, `B_ratio`, `eta`). `alfven` V_A = B/√(μ0 ρ) with ρ = `mu_e` m_p n_e; C_s = √(γ k_B T/(`mu` m_p)), γ = 5/3; `fast` √(V_A² + C_s²); `fast_par` max(V_A, C_s); `tube`, `kink` and `sausage` from the external-medium ratios; `constant` a fixed speed (`const_speed` in the model codes, fitted in the searches).
 
 **Observed burst drift** (`obs_nu_start`, `obs_nu_end`, `obs_t_start`, `obs_t_end`, `beta_obs`, `beta_err`, `nu_ref`). t(ν) = C + A (ν/ν_ref)^β through the two end points. The timing uncertainty σ_t(ν) is half the width of the β ± β_err band, floored at `sigma_floor_s`.
 
@@ -33,9 +33,9 @@ All four codes follow one chain: path → plasma → emitted frequency → proge
 
 - `score='chi2'` (3D default): χ² = mean(((t_model − t_obs)/σ_t)²) over `n_nu` frequencies. ≤ 1 means the model stays inside the observed timing uncertainty on average.
 - `score='drift_beta'` (1D default): √(((drift − drift_obs)/`drift_tol`)² + ((β − β_obs)/β_err)²), comparing the mean drift and the power-law index of the model track.
-- **Constant speed.** The speed is fitted, not scanned: t_model = t_obs[0] + k·Δs with k = 1/v from the σ-weighted least squares. With `nup` the path, and so the score, do not depend on B0. The B0 columns are then left empty, and the figures draw the B-dependent curves as bands over the explored `B0_grid`. The constant speed competes with the MHD modes only through its score.
+- **Constant speed.** The speed is fitted, not scanned: t_model = t_obs[0] + k·Δs with k = 1/v from the σ-weighted least squares (with `score='drift_beta'`: the end-point speed, path length over the observed duration). With `nup` the path, and so the score, do not depend on B0. The B0 columns are then left empty, and the figures draw the B-dependent curves as bands over the explored `B0_grid`. The constant speed competes with the MHD modes only through its score.
 - `B0_grid` (tuple → log grid) sets which field strengths are scanned. A best B0 on the grid edge is flagged (`B0_at_edge`), and the searches do not plot such fits.
-- **Shock check** (`nup`). v_req(ν) is the speed the observed burst drift needs along the path. B0_crit is the largest B0 with fast-mode Mach number v_req/V_fast ≥ 1 everywhere in the band (B0_crit_par with V_fast = max(V_A, C_s)).
+- **Shock check** (`nup`). v_req(ν) is the speed the observed burst drift needs along the path. B0_crit is the largest B0 with fast-mode Mach number v_req/V_fast ≥ 1 everywhere in the band (B0_crit_par with V_fast = max(V_A, C_s)); it is 0 when v_req ≤ C_s somewhere in the band, so that no B0 gives a shock.
 
 **Observability** (`observability` in `core/loop3d.py`, 3D only; `view_lat_deg`, `view_lon_deg`, `beam_direction`, `beam_deg`). A point is unocculted if it is not behind the star for the observer. With `beam_direction='par'` it also needs the angle between the motion and the direction to the observer ≤ `beam_deg`; with `'perp'` it needs |angle − 90°| ≤ `beam_deg`. obs_seg_frac is the fraction of the emitting segment that passes. Observability never changes the fit or the synthetic spectrum.
 

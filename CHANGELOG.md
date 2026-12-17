@@ -2,6 +2,12 @@
 
 Living project: the newest changes are at the top. Dates are YYYY-MM-DD.
 
+## 2026-12-17: docs after v1.0 (no change to results)
+- ALGORITHM.md: flowcharts as PNGs in `docs/flowcharts/` (titled; physics in math mode, settings and table columns as typed, tabulated columns marked "tabulated:"); an Outputs table per code (files, figures, when each is made); ρ, C_s, the `drift_beta` constant-speed fit and B0_crit = 0 stated.
+- "ridge" → "burst drift" in docs, templates, comments and the `_DS` plot title; the setting `ridge_fwhm_s` keeps its name.
+- Input templates: the strand settings in a "Field line selection [expert users only; check algorithm]" block.
+- README: B0_crit_shock uses Mach ≥ 1 and is 0 when no B0 gives a shock; picks skip B0 at the grid edge; output lists of the searches corrected; `beam_patterns` in the module table.
+
 ## 2026-12-17: Version 1 (v1.0)
 - Strands (dipole, VCA3): `strand='classic'` (default; the earlier runs: dipole field line through both feet, VCA3 semi-ellipse) or `'traced'`: field lines of the AR bundle sampled in footpoint patches of radius `patch_frac`·L_B (L_B = d for VCA3, diam for the dipole, then at depth diam). `n_strands` random azimuths (`strand_seed`) per geometry; the offset that reaches each target aspect is solved and the line must close inside the far patch. VCA3 needs diam ≥ `n_sep_min`·d. Layer 1 keeps the best-scoring strand; layer 2 takes, per placement, the most visible strand within `strand_dchi2` of it. Replaces the unreleased `vca3_strand`.
 - VCA3 twist in turns: `twist_grid` → `Ntwist_grid` (search), `vca_twist` in turns (model); b = 2π N_twist / L with L = π sin(diam/2). Tables give `N_twist`, `b` and `Ntwist_strand`. None and 0 behave as before.

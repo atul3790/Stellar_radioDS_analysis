@@ -175,7 +175,7 @@ Grid settings in the searches can be written three ways:
   - **Layer 2, observability** (`relevant_obs[_<pattern>].csv`, `irrelevant_obs[_<pattern>].csv`): each band-covering fit at every placement: `fit_id`, `fit_rank` (its rank in layer 1), `lat`, `lon`, `tilt`, `tilt_baseline`, `obs_seg_frac` (fraction of the emitting segment not behind the star and, with `beam_direction`, inside the beam), `seen` (`obs_seg_frac` ≥ `min_obs_seg_frac`), `los_med_deg`, `beam_angle_med_deg`. "relevant" rows belong to fits in `relevant_fits.csv`.
   - With `beam_direction='both'`, layer 2 and everything after it run as two separate studies in `outdir/par/` and `outdir/perp/`, identical to two runs with `'par'` and `'perp'`.
   - With several placements the search prints a NOTE: lat/lon/tilt change only what reaches the observer, and a rigid turn of (lat, lon, tilt) about the line of sight is degenerate (on the limb meridian, lat alone). The grid is kept for occultation (and beaming).
-- Picks (plotted, and `best_per_progen-mode.csv`): the best-ranked fits that are seen at one placement at least and, for VCA3, have a median strand-to-field misalignment ≤ `max_misalign` (relevant for VCA3 `strand='classic'`, where the drawn strand is not a field line; the cut allows realistic departures from the VCA3 field). Their figures use the placement with the largest `obs_seg_frac`. `plot_T_extra` picks ignore the misalignment cut.
+- Picks (plotted, and `best_per_progen-mode.csv`): the best-ranked fits that are seen at one placement at least and, for VCA3, have a median strand-to-field misalignment ≤ `max_misalign` (relevant for VCA3 `strand='classic'`, where the drawn strand is not a field line; the cut allows realistic departures from the VCA3 field). Fits whose best B0 lies on the edge of `B0_grid` (`B0_at_edge`) are not plotted. Their figures use the placement with the largest `obs_seg_frac`. `plot_T_extra` picks ignore the misalignment cut.
 - **Tilt and the near leg.** `tilt` (−90° to +90°) sets only the baseline axis: the angle from the local latitude circle toward north. The footpoint order is chosen automatically (`near_leg_tilt`) so that the progenitor always runs on the loop leg nearer the observer: `down` falls toward the near footpoint, toward the observer; `up` rises from the near footpoint to the loop top, away from the observer. The baseline angle actually used is reported as `tilt_baseline`.
 - Fit tables (both searches): one row per grid point × progenitor mode (columns `progen_mode`, `score`, `chi2`, `B0`, `B0_lo`, `B0_hi`, `vmed`, `B0_at_edge`, the emitting-segment B, V_A and ν_p/ν_B, then the grid values), ranked by score. `relevant_fits.csv` holds the best `relevant_frac` (default 0.1) of the fits that cover the band; `irrelevant_fits.csv` holds the rest, including the grid points that never cover the band (empty fit columns). The ranking ignores the observability and misalignment cuts (`misalign_med` is in the table; observability is in layer 2). With `relation='nup'` the constant-speed χ² does not depend on B0, so its B0 and B columns are left empty, and its figures draw the B-dependent curves (ν_B, ν_UH, |B|, V_a, V_fast) as bands over the explored `B0_grid` range.
 - `best_mode=None` (default): the plotted best models are the best scores of any mode; `best_mode='fast'` (or another mode) plots only that progenitor's best fits.
@@ -183,7 +183,7 @@ Grid settings in the searches can be written three ways:
 - `field_model` may be a list, e.g. `['open','VCA3']`. Each model is searched with its own grids into `outdir/<field_model>/` (all its tables and figures), and `outdir` gets the combined `relevant_fits.csv` (all models ranked together, with a `field_model` column) and `best_per_progen-mode.csv` (one row per model and mode).
 - Outputs:
   - `relevant_fits.csv`, `irrelevant_fits.csv` (layer 1), `relevant_obs[_<pattern>].csv`, `irrelevant_obs[_<pattern>].csv` (layer 2), and per study `best_per_progen-mode.csv`, `shock_check.csv`;
-  - `best_*` `_DS`, `_key`, `_Bfield` and `_speeds_mach`, and `likely_*` `_emiss-reg_3D` and `_emiss-reg_2Dproj` (the speed the observed burst drift needs vs the MHD speeds, `nup`) figures, JSON and arrays for the best model and the best model at each `plot_T_extra` temperature.
+  - for the best model and the best model at each `plot_T_extra` temperature: figures `best_*` `_DS`, `_key`, `_Bfield` (with `field_lines`), `_speeds_mach` (`nup`: the speed the observed burst drift needs vs the MHD speeds) and `likely_*` `_emiss-reg_3D`, `_emiss-reg_2Dproj`, plus `_model.json` and `_arrays.npz` (per-file list and conditions: ALGORITHM.md §3.5).
 
 **(3a) `radial1D_DS_model.py`**
 
@@ -197,7 +197,7 @@ Grid settings in the searches can be written three ways:
 - Outputs:
   - `relevant_fits.csv`, `irrelevant_fits.csv`, `best_per_progen-mode.csv`, `best_per_cos_theta.csv`;
   - `best_score_vs_cos_theta.png`;
-  - `_DS`, `_key` and `_speeds_mach` figures and JSON for the top `n_best_plots` models and the best model at each cos θ.
+  - `_DS`, `_key` and `_speeds_mach` (`nup`, not for the `user` B model) figures and `_model.json` for the top `n_best_plots` models and, with `plot_best_per_cos_theta=True`, the best model at each cos θ (ALGORITHM.md §5).
 
 ## Output tables (CSV columns)
 
@@ -241,7 +241,7 @@ Units: lengths along the path in Mm, heights in R★ above the surface, B in G, 
 | `path_Mm` | path length over the band [Mm] |
 | `h_start`, `h_end` | height at the first and last band frequency [R★] |
 | `vreq_min`, `vreq_med`, `vreq_max` (`nup`) | speed the observed burst drift needs along the path [Mm/s] (1D: median only) |
-| `B0_crit_shock`, `B0_crit_shock_par` (`nup`) | largest B0 [G] for which the fast-mode Mach number v_req/V_fast > 1 over the whole band, with V_fast = √(V_a² + C_s²) and with max(V_a, C_s) |
+| `B0_crit_shock`, `B0_crit_shock_par` (`nup`) | largest B0 [G] for which the fast-mode Mach number v_req/V_fast ≥ 1 over the whole band, with V_fast = √(V_a² + C_s²) and with max(V_a, C_s); 0 if v_req ≤ C_s somewhere in the band (no B0 gives a shock) |
 
 **Observability, layer 2** (3D search: `relevant_obs[_par|_perp].csv`, `irrelevant_obs[...]`). One row per band-covering fit × placement, best fit first, then largest `obs_seg_frac`. "relevant" rows belong to fits in `relevant_fits.csv`.
 
@@ -271,7 +271,7 @@ Units: lengths along the path in Mm, heights in R★ above the surface, B in G, 
 | Module | Functions |
 |---|---|
 | `stellar_atmos.py` | `T_setup`, `T_label`, `temperature`, `hydrostatic_A`, `ne_profile` (isothermal or T(h)), `nu_p`, `nu_B`, `emitted_frequency`, `mode_speed`, `B_radial_1D` (open, dipole, powerlaw, open_closed, multipole, user), `B_label`, `B_MODELS_1D` |
-| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `user_field` (spherical components → Cartesian), `trace_field_line` (RK4 field-line tracing), `open_tube` (open flux tube and its strand), `near_leg_tilt`, `vca3_b` (N_twist → b), `patch_seed`, `strand_family` (patch-sampled strands), `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `trace_lines`, `field_seeds`, `plot_field_structure`, `plot_loop3d`, and plot helpers `box3d`, `arrow3d`, `observer_arrow`, `sky_limits` |
+| `loop3d.py` | `ar_basis`, `dipole_loop`, `dipole_field`, `vca3_loop`, `vca_source_field`, `vca3_field`, `user_field` (spherical components → Cartesian), `trace_field_line` (RK4 field-line tracing), `open_tube` (open flux tube and its strand), `near_leg_tilt`, `vca3_b` (N_twist → b), `beam_patterns` (beam studies of `beam_direction`), `patch_seed`, `strand_family` (patch-sampled strands), `build_loop`, `loop_path`, `visibility`, `observability` (occultation + parallel/perpendicular beam diagnostic), `trace_lines`, `field_seeds`, `plot_field_structure`, `plot_loop3d`, and plot helpers `box3d`, `arrow3d`, `observer_arrow`, `sky_limits` |
 | `drift_track.py` | `grid`, `obs_from_settings`, `observed_t`, `observed_sigma`, `fit_powerlaw`, `path_track` (full-resolution track along any path), `fit_path_grid` (vectorised B0 fit of one path for all modes), `split_fits`, `mode_columns`, `wide_names`, `FIT_KEYS` |
 | `ds_plots.py` | `plot_track_DS`, `plot_key`, `plot_path_profiles`, `plot_speeds_mach`, `plot_radial_diagnostics` |
 | `plot_style.py` | `FS` (font sizes), `fonts` (decorator), `finish` (ticks, grids, legends, layout) |
