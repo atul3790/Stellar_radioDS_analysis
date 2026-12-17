@@ -170,7 +170,7 @@ def run_search(P):
 			f=fam[k];print('  diam %g depth %.3g N_twist %s: %d strands'%(k[0],k[1],k[2],len(f))+(', aspect %.2f-%.2f'%(min(x[2] for x in f),max(x[2] for x in f)) if f else ''))
 		for g in G:g['seeds']=[x[:2] for x in fam.get(key(g),[])]
 		n0=len(G);G=[g for g in G if g['seeds']];print('  %d of %d geometries have a strand'%(len(G),n0))
-	if P['strand']=='traced' and P['field_model']=='open':  # the same footpoints for every q; cells with y < 0 mirror those with y > 0
+	if P['strand']=='traced' and P['field_model']=='open':  # the same footpoints for every q; cells with y < 0 mirror those with y > 0 across the plane of the LOS and the axis (ALGORITHM Appendix A)
 		sd=[c[0] for c in grid_cells(P['n_strands']) if c[0][0]<=180]
 		for g in G:g['seeds']=sd
 		print('traced open strands: %d footpoints, one per grid cell of the foot circle with y >= 0 (the y < 0 cells mirror them across the plane of the axis and the line of sight; phi from the observer direction, rho / foot radius): %s'%(len(sd),', '.join('(%.0f, %.2f)'%x for x in sd)))

@@ -11,6 +11,8 @@ Contents:
 5. [`radial1D_DS_search.py`](#5-radial1d_ds_searchpy)
 6. [Defaults chosen in Version 1](#6-defaults-chosen-in-version-1)
 
+Appendix A. [Open-tube strands: frame and mirror symmetry](#appendix-a-open-tube-strands-frame-and-mirror-symmetry)
+
 ---
 
 ## 1. Shared building blocks
@@ -107,12 +109,7 @@ An active region is a bundle, not one line. Each footpoint gets a circular patch
 - **Layer 2**, **`strand_dchi2`**: at each placement and beam pattern, among the strands whose score is within `strand_dchi2` of that best, it takes the one with the largest obs_seg_frac. Score ties within the window are thus settled by what the observer can see. The chosen strand, its score and its footpoints are written per placement.
 - The canonical-frame trick is exact because a rigid rotation maps the field and the strand together and the corona is spherically symmetric.
 
-**Open tube (`strand='traced'`, `field_model='open'`).** The foot circle (`open_diam_Mm`) is the patch, gridded the same way with x toward the observer. A footpoint is (φ, ρ): azimuth from the observer direction, offset per foot radius. The same footpoints serve every q; no aspect cut, and `open_strand` is not used.
-
-![Open-tube strands, mirror pairs and the beam](docs/flowcharts/fig8_open_tube_strands.png)
-
-- **Mirror pairs.** The tube is symmetric about the plane of its axis and the line of sight, so the lines at φ and −φ give the same ν_p, ν_B, occultation and beam angle (the beam follows the motion, which is along B). Only cells with y ≥ 0 are traced: 6 of 9.
-- **φ = 0° vs 180°** are not a pair: for q > 2 one bends toward the observer and the other away, so both are fitted.
+**Open tube (`strand='traced'`, `field_model='open'`).** The foot circle (`open_diam_Mm`) is the patch, gridded the same way; a footpoint is (φ, ρ), φ from the observer direction, ρ per foot radius. The same footpoints serve every q; no aspect cut, and `open_strand` is not used. Open-field strands are symmetric about the plane formed by the line-of-sight vector and the tube axis, so the cells whose strands repeat another's curvature and viewing orientation are removed (6 of 9 traced). See [Appendix A](#appendix-a-open-tube-strands-frame-and-mirror-symmetry) for details.
 
 ### 3.3 What each search setting does
 
@@ -229,3 +226,15 @@ Folders: basedir/outdir, then `<field_model>/` when `field_model` lists several 
 | `score` | `chi2` (3D), `drift_beta` (1D) | as in the original scripts |
 
 Not in Version 1, planned for Version 2: the emission mechanism as an output (from ν_p/ν_B along the strand against the line-of-sight and beam angles), and propagation (near-source scattering, temporal and frequency broadening, light travel time).
+
+## Appendix A. Open-tube strands: frame and mirror symmetry
+
+![Open-tube strands and their mirror symmetry](docs/flowcharts/fig8_open_tube_strands.png)
+
+**Frame.** The cross-section plane is perpendicular to the tube axis **a** (radial through the footpoint centre). **x** is the line of sight **o** projected onto it, **x** = (**o** − (**o**·**a**)**a**) / |**o** − (**o**·**a**)**a**| (φ = 0°), and **y** = **a** × **x** (φ = 90°, counter-clockwise seen from above). So **o** = sin β **x** + cos β **a**, with β the angle between the axis and the line of sight, has no **y** component. Each line keeps its φ (B_φ = 0) while ρ grows as z^(q/2), so the frame holds on every cross-section. An observer straight above the axis (β = 0) has no projection; **x** then falls back to north, and every φ is equivalent.
+
+**Mirror plane.** **x** and **a** span the plane that holds the line of sight and the axis (a). It cuts each cross-section along the x line (b). On any perpendicular to the x line, the two points at ±y are mirror images: 45° ↔ 315°, 90° ↔ 270°, 135° ↔ 225°; points on the x line (0°, the axis, 180°) are their own mirror. The tube and the star are symmetric about this plane and it holds **o**, so a pair has the same r, n, ν_p, |B| and ν_B along the path, the same occultation, and the same angle between its motion (along B) and **o**, hence the same beam test (c, d). Only its sideways drift on the sky flips, which nothing in the code uses. So only cells with y ≥ 0 are traced.
+
+**0° vs 180°** are not a pair: for q > 2 one bends toward the observer and the other away (c), so both are fitted.
+
+This needs a radial axis (the plane then holds the stellar centre); a tilted tube would need the full grid.

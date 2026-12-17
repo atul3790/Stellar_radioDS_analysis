@@ -67,8 +67,9 @@ Grid settings: scalar -> one value; list -> those values; tuple (lo,hi,n) -> n v
 #                 that never closes in patch 2 is dropped (VCA3 B_theta ~ 1/cos(theta) diverges near the other
 #                 source's equatorial plane for twisted fields).
 #               'open': 'classic' = open_strand; 'traced' = one footpoint per cell of the same grid over the foot
-#                 circle with y >= 0 (the same for every q; no aspect; y < 0 cells are mirror images: same fit and
-#                 visibility), so off-axis strands, which diverge for q > 2, are fitted too.
+#                 circle with y >= 0 (the same for every q; no aspect). The y < 0 cells mirror them across the plane of
+#                 the line of sight and the tube axis (same fit and visibility; ALGORITHM Appendix A). Off-axis
+#                 strands, which diverge for q > 2, are fitted too.
 # patch_frac  : 'traced': footpoint patch radius in units of L_B (0.5: B_r >= 0.72 of its peak for VCA3).
 # n_sep_min   : 'traced' VCA3: minimum footpoint separation in units of d (3: the other source adds <= ~12% at a footpoint).
 # n_strands   : 'traced': grid cells per patch, at least 9, rounded up to a square m x m (at most one strand per cell).
